@@ -1,69 +1,22 @@
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { verifyAdminRequest } from '@/lib/adminAuth'
+import type { ProfilePlanType } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
-// ============================================================================
-// ✅ Security Patch: Server-side Admin Authentication
-// Xác thực danh tính và quyền Admin tại server cho MỌI endpoint.
-// Không thể bypass bằng cách gọi API trực tiếp từ curl / Postman.
-// ============================================================================
-async function verifyAdminRequest(req: NextRequest): Promise<{ error: Response | null }> {
-  // Lấy JWT token từ header Authorization: Bearer <token>
-  const authHeader = req.headers.get('authorization')
-  const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
-
-  if (!token) {
-    return {
-      error: Response.json(
-        { error: 'Unauthorized: Thiếu Authorization header' },
-        { status: 401 }
-      ),
-    }
-  }
-
-  // Verify JWT với Supabase (dùng supabaseAdmin để bypass RLS nhưng vẫn verify token)
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token)
-
-  if (authError || !user) {
-    return {
-      error: Response.json(
-        { error: 'Unauthorized: Token không hợp lệ hoặc đã hết hạn' },
-        { status: 401 }
-      ),
-    }
-  }
-
-  // Kiểm tra role === 'ADMIN' trong bảng profiles
-  const { data: profile, error: profileError } = await supabaseAdmin
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
-  if (profileError || !profile || profile.role !== 'ADMIN') {
-    return {
-      error: Response.json(
-        { error: 'Forbidden: Bạn không có quyền Admin để thực hiện thao tác này' },
-        { status: 403 }
-      ),
-    }
-  }
-
-  return { error: null }
-}
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const VALID_PLANS: ProfilePlanType[] = ['3m', '6m', '1y', 'lifetime', 'custom']
 
 // ============================================================================
 // GET: Lấy toàn bộ dữ liệu dashboard (profiles + transactions)
-// ✅ Bảo vệ: Chỉ Admin mới được gọi endpoint này
+// Bảo vệ: Chỉ Admin mới được gọi endpoint này
 // ============================================================================
 export async function GET(req: NextRequest) {
-  // Xác thực Admin
   const { error: authError } = await verifyAdminRequest(req)
   if (authError) return authError
 
   try {
-    // 1 & 2. Fetch TOÀN BỘ profiles và transactions song song bằng Promise.all() để tối ưu hiệu năng
     const [
       { data: profiles, error: profilesError },
       { data: transactions, error: transactionsError },
@@ -80,15 +33,14 @@ export async function GET(req: NextRequest) {
 
     if (profilesError) {
       console.error('[Admin API] Lỗi khi lấy profiles:', profilesError)
-      return Response.json({ error: profilesError.message }, { status: 500 })
+      return Response.json({ error: 'Không thể tải danh sách người dùng' }, { status: 500 })
     }
 
     if (transactionsError) {
       console.error('[Admin API] Lỗi khi lấy transactions:', transactionsError)
-      return Response.json({ error: transactionsError.message }, { status: 500 })
+      return Response.json({ error: 'Không thể tải danh sách giao dịch' }, { status: 500 })
     }
 
-    // 3. Ghép user_email vào transaction để hiển thị
     const userMap = new Map<string, string>()
     ;(profiles || []).forEach((p) => {
       if (p.id && p.email) userMap.set(p.id, p.email)
@@ -106,7 +58,7 @@ export async function GET(req: NextRequest) {
   } catch (err: unknown) {
     console.error('[Admin API] Lỗi hệ thống:', err)
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Internal Server Error' },
+      { error: 'Internal Server Error' },
       { status: 500 }
     )
   }
@@ -114,34 +66,70 @@ export async function GET(req: NextRequest) {
 
 // ============================================================================
 // PATCH: Cấp hoặc Hủy VIP thủ công cho người dùng
-// ✅ Bảo vệ: Chỉ Admin mới được gọi endpoint này (bypass RLS qua supabaseAdmin)
+// Bảo vệ: Chỉ Admin mới được gọi endpoint này (bypass RLS qua supabaseAdmin)
 // ============================================================================
 export async function PATCH(req: NextRequest) {
-  // Xác thực Admin — không có auth hợp lệ thì dừng ngay
   const { error: authError } = await verifyAdminRequest(req)
   if (authError) return authError
 
   try {
-    const body = await req.json()
+    let body: {
+      userId?: string
+      is_premium?: boolean
+      vip_until?: string | null
+      plan_type?: string | null
+    }
+    try {
+      body = (await req.json()) as {
+        userId?: string
+        is_premium?: boolean
+        vip_until?: string | null
+        plan_type?: string | null
+      }
+    } catch {
+      return Response.json({ error: 'Payload JSON không hợp lệ' }, { status: 400 })
+    }
+
     const { userId, is_premium, vip_until, plan_type } = body
 
-    if (!userId || typeof is_premium !== 'boolean') {
+    if (!userId || !UUID_REGEX.test(userId) || typeof is_premium !== 'boolean') {
       return Response.json(
-        { error: 'Thiếu userId hoặc trạng thái is_premium không hợp lệ' },
+        { error: 'Thiếu userId hợp lệ hoặc trạng thái is_premium không hợp lệ' },
         { status: 400 }
       )
     }
 
-    const updatePayload: Record<string, any> = { is_premium }
+    const updatePayload: {
+      is_premium: boolean
+      vip_until?: string | null
+      plan_type?: ProfilePlanType | null
+    } = { is_premium }
+
     if (!is_premium) {
       updatePayload.vip_until = null
       updatePayload.plan_type = null
     } else {
-      if (vip_until !== undefined) updatePayload.vip_until = vip_until
-      if (plan_type !== undefined) updatePayload.plan_type = plan_type
+      if (!plan_type || !VALID_PLANS.includes(plan_type as ProfilePlanType)) {
+        return Response.json(
+          { error: 'Gói plan_type không hợp lệ hoặc bị thiếu khi kích hoạt VIP' },
+          { status: 400 }
+        )
+      }
+      updatePayload.plan_type = plan_type as ProfilePlanType
+
+      if (updatePayload.plan_type === 'lifetime') {
+        updatePayload.vip_until = null
+      } else {
+        if (!vip_until || isNaN(new Date(vip_until).getTime())) {
+          return Response.json(
+            { error: 'Gói VIP có thời hạn phải kèm ngày hết hạn vip_until hợp lệ' },
+            { status: 400 }
+          )
+        }
+        updatePayload.vip_until = vip_until
+      }
     }
 
-    // Cập nhật trực tiếp vào bảng profiles bằng Service Role Key
     const { data, error } = await supabaseAdmin
       .from('profiles')
       .update(updatePayload)
@@ -150,8 +138,11 @@ export async function PATCH(req: NextRequest) {
       .single()
 
     if (error) {
+      if (error.code === 'PGRST116') {
+        return Response.json({ error: 'Không tìm thấy người dùng cần cập nhật' }, { status: 404 })
+      }
       console.error('[Admin API] Lỗi khi cập nhật VIP thủ công:', error)
-      return Response.json({ error: error.message }, { status: 500 })
+      return Response.json({ error: 'Không thể cập nhật trạng thái VIP' }, { status: 500 })
     }
 
     return Response.json({
@@ -162,7 +153,7 @@ export async function PATCH(req: NextRequest) {
   } catch (err: unknown) {
     console.error('[Admin API] Lỗi ngoại lệ khi cấp VIP thủ công:', err)
     return Response.json(
-      { error: err instanceof Error ? err.message : 'Internal Server Error' },
+      { error: 'Internal Server Error' },
       { status: 500 }
     )
   }

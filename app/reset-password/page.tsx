@@ -6,7 +6,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabaseClient'
 import {
-  Lock,
   Eye,
   EyeOff,
   Loader2,
@@ -242,7 +241,27 @@ export default function ResetPasswordPage() {
             </div>
           )}
 
-          {success ? (
+          {!hasSession && !success ? (
+            <div className="flex flex-col gap-4 p-6 rounded-2xl bg-[#FFF0F3] border border-[#F9C4D1] text-center animate-fade-in">
+              <div className="w-14 h-14 rounded-2xl bg-[#F0436A] text-white flex items-center justify-center mx-auto shadow-md">
+                <AlertCircle className="w-8 h-8" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <h3 className="font-bold text-lg text-[#C8284F]">
+                  Liên kết không hợp lệ hoặc đã hết hạn
+                </h3>
+                <p className="text-sm text-[#4A4A4A] leading-relaxed">
+                  Phiên khôi phục mật khẩu không tồn tại hoặc đã hết hiệu lực. Vui lòng gửi lại yêu cầu đặt lại mật khẩu mới.
+                </p>
+              </div>
+              <Link
+                href="/forgot-password"
+                className="inline-flex items-center justify-center py-3 px-6 rounded-full bg-gradient-to-r from-[#0050B3] to-[#1A8CFF] text-white font-semibold text-sm shadow-md hover:brightness-105 transition"
+              >
+                Yêu cầu liên kết mới
+              </Link>
+            </div>
+          ) : success ? (
             <div className="flex flex-col gap-4 p-6 rounded-2xl bg-[#E3F7EE] border border-[#B9E6D3] text-center animate-fade-in">
               <div className="w-14 h-14 rounded-2xl bg-[#17A673] text-white flex items-center justify-center mx-auto shadow-md">
                 <CheckCircle2 className="w-8 h-8" />

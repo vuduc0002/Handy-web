@@ -10,7 +10,6 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
-  FileText,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
@@ -99,7 +98,7 @@ export default function ImportExcelModal({
         const worksheet = workbook.Sheets[firstSheetName]
 
         // Parse theo dạng mảng 2 chiều (Header = 1)
-        const rows = XLSX.utils.sheet_to_json<any[]>(worksheet, { header: 1 })
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1 })
 
         if (!rows || rows.length <= 1) {
           throw new Error('File Excel trống hoặc chỉ có dòng tiêu đề.')

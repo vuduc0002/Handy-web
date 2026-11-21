@@ -7,7 +7,6 @@ import { useRouter, usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import {
   Search,
-  LogIn,
   LogOut,
   X,
   Loader2,
@@ -27,6 +26,13 @@ import {
 import type { User } from '@supabase/supabase-js'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
 import { logoutUser } from '@/lib/authUtils'
+import { isVipProfile } from '@/lib/types'
+
+interface WordTopicRef {
+  id?: string
+  title?: string
+  is_free?: boolean
+}
 
 interface WordResult {
   id: string | number
@@ -34,7 +40,18 @@ interface WordResult {
   meaning?: string
   description?: string | null
   video_url?: string
+  topic_id?: string
+  topics?: WordTopicRef | WordTopicRef[] | null
   [key: string]: unknown
+}
+
+function isWordTopicFree(item: WordResult): boolean {
+  const t = item.topics
+  if (!t) return true
+  if (Array.isArray(t)) {
+    return t.length === 0 ? true : Boolean(t[0]?.is_free)
+  }
+  return t.is_free !== false
 }
 
 interface Profile {
@@ -49,6 +66,7 @@ interface Profile {
 export default function Header() {
   const router = useRouter()
   const pathname = usePathname()
+  const [prevPathname, setPrevPathname] = useState(pathname)
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [query, setQuery] = useState('')
@@ -58,69 +76,132 @@ export default function Header() {
   const [showAccountMenu, setShowAccountMenu] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [selectedModalVocab, setSelectedModalVocab] = useState<WordResult | null>(null)
+  const [loadingModalVocab, setLoadingModalVocab] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isScrolled, setIsScrolled] = useState(false)
 
-  const isVip = Boolean(
-    profile?.is_premium && (!profile?.vip_until || new Date(profile.vip_until) > new Date())
+  // Đóng menu khi điều hướng sang route mới mà không gọi setState trong useEffect
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname)
+    setMobileMenuOpen(false)
+    setShowAccountMenu(false)
+    setShowSearchDropdown(false)
+  }
+
+  const isVip = isVipProfile(
+    profile
+      ? {
+          role: profile.role ?? null,
+          is_premium: Boolean(profile.is_premium),
+          vip_until: profile.vip_until ?? null,
+          plan_type: profile.plan_type ?? null,
+        }
+      : null
   )
   const isAdmin = profile?.role === 'ADMIN'
 
   const searchRef = useRef<HTMLDivElement>(null)
   const accountRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isMountedRef = useRef(true)
+  const profileReqIdRef = useRef(0)
+  const isFirstPathRenderRef = useRef(true)
 
-  // Auth state & Profile fetching
   useEffect(() => {
-    let isMounted = true
-    const profileCache = new Map<string, Profile>()
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
-    const fetchUserAndProfile = (currentUser: User | null) => {
-      if (!isMounted) return
-      setUser(currentUser)
+  const refreshUserAndProfile = useCallback(async (currentUser: User | null) => {
+    const reqId = ++profileReqIdRef.current
+    if (!isMountedRef.current) return
+    setUser(currentUser)
 
-      if (!currentUser) {
-        setProfile(null)
-        return
-      }
-
-      const cached = profileCache.get(currentUser.id)
-      if (cached) {
-        setProfile(cached)
-        return
-      }
-
-      Promise.resolve(
-        supabase
-          .from('profiles')
-          .select('id, role, is_premium, vip_until, plan_type, email')
-          .eq('id', currentUser.id)
-          .maybeSingle()
-      )
-        .then(({ data: profileData }) => {
-          if (isMounted && profileData) {
-            profileCache.set(currentUser.id, profileData)
-            setProfile(profileData)
-          }
-        })
-        .catch(() => {
-          // Silent fail
-        })
+    if (!currentUser) {
+      setProfile(null)
+      return
     }
 
-    supabase.auth.getUser().then(({ data }) => fetchUserAndProfile(data.user))
+    try {
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('id, role, is_premium, vip_until, plan_type, email')
+        .eq('id', currentUser.id)
+        .maybeSingle()
+
+      if (isMountedRef.current && reqId === profileReqIdRef.current && profileData) {
+        setProfile(profileData)
+      }
+    } catch {
+      // Silent fail
+    }
+  }, [])
+
+  // Auth state, initial mount & tab focus profile sync (không dùng cache cũ để luôn cập nhật VIP sau thanh toán)
+  useEffect(() => {
+    let active = true
+
+    const syncCurrentUser = async () => {
+      try {
+        const { data } = await supabase.auth.getUser()
+        if (active) {
+          await refreshUserAndProfile(data.user)
+        }
+      } catch {
+        // Silent fail
+      }
+    }
+
+    void syncCurrentUser()
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      fetchUserAndProfile(session?.user ?? null)
+      if (active) {
+        void refreshUserAndProfile(session?.user ?? null)
+      }
     })
 
-    return () => {
-      isMounted = false
-      subscription.unsubscribe()
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && active) {
+        void syncCurrentUser()
+      }
     }
-  }, [])
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [refreshUserAndProfile])
+
+  // Đồng bộ lại trạng thái VIP khi điều hướng nội bộ (VD: từ /checkout quay về trang chủ/bài học)
+  useEffect(() => {
+    if (isFirstPathRenderRef.current) {
+      isFirstPathRenderRef.current = false
+      return
+    }
+
+    let active = true
+    supabase.auth
+      .getUser()
+      .then(({ data }) => {
+        if (active) {
+          void refreshUserAndProfile(data.user)
+        }
+      })
+      .catch(() => {
+        // Silent fail
+      })
+
+    return () => {
+      active = false
+    }
+  }, [pathname, refreshUserAndProfile])
 
   // Close dropdowns on outside click & keyboard shortcuts
   useEffect(() => {
@@ -141,6 +222,7 @@ export default function Header() {
       } else if (e.key === 'Escape') {
         setShowSearchDropdown(false)
         setShowAccountMenu(false)
+        setMobileMenuOpen(false)
         setSelectedModalVocab(null)
       }
     }
@@ -163,13 +245,6 @@ export default function Header() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  // Close mobile menu on navigate
-  useEffect(() => {
-    setMobileMenuOpen(false)
-    setShowAccountMenu(false)
-    setShowSearchDropdown(false)
-  }, [pathname])
-
   // Lock body scroll when mobile menu is open
   useEffect(() => {
     if (mobileMenuOpen) {
@@ -182,7 +257,7 @@ export default function Header() {
     }
   }, [mobileMenuOpen])
 
-  // Search with debounce
+  // Search with debounce (JOIN topics để kiểm tra chủ đề miễn phí hay VIP)
   const handleSearch = useCallback((value: string) => {
     setQuery(value)
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -196,9 +271,10 @@ export default function Header() {
     debounceRef.current = setTimeout(async () => {
       setSearching(true)
       try {
+        // Chỉ lấy metadata cơ bản ở gợi ý tìm kiếm; tuyệt đối không trả video_url/description của từ VIP khi gõ search
         const { data, error } = await supabase
           .from('vocabularies')
-          .select('id, word, meaning, description, video_url')
+          .select('id, word, meaning, topic_id, topics(id, title, is_free)')
           .ilike('word', `%${value.trim()}%`)
           .eq('is_deleted', false)
           .limit(8)
@@ -225,10 +301,39 @@ export default function Header() {
     await logoutUser('/login')
   }
 
-  const handleResultClick = (item: WordResult) => {
+  const handleResultClick = async (item: WordResult) => {
     setShowSearchDropdown(false)
+    setMobileMenuOpen(false)
     setQuery('')
+
+    // Bảo vệ Paywall VIP: Nếu từ vựng thuộc chủ đề trả phí và người dùng chưa có VIP -> chuyển sang /pricing
+    const isFreeTopic = isWordTopicFree(item)
+    if (!isFreeTopic && !isVip) {
+      router.push('/pricing')
+      return
+    }
+
+    // Chỉ tải chi tiết description & video_url khi người dùng thực sự mở từ vựng hợp lệ
     setSelectedModalVocab(item)
+    setLoadingModalVocab(true)
+    try {
+      const { data, error } = await supabase
+        .from('vocabularies')
+        .select('id, word, meaning, description, video_url, topic_id, topics(id, title, is_free)')
+        .eq('id', item.id)
+        .eq('is_deleted', false)
+        .maybeSingle()
+
+      if (!error && data) {
+        setSelectedModalVocab((prev) =>
+          prev && prev.id === item.id ? (data as WordResult) : prev
+        )
+      }
+    } catch {
+      // Giữ metadata cơ bản nếu tải chi tiết thất bại
+    } finally {
+      setLoadingModalVocab(false)
+    }
   }
 
   const speakWord = (text: string) => {
@@ -252,7 +357,10 @@ export default function Header() {
     profile?.email?.split('@')[0] || (user?.email ? user.email.split('@')[0] : 'Bạn')
   const userInitial = (userDisplayName.charAt(0) || 'U').toUpperCase()
 
-  const isMp4 = selectedModalVocab?.video_url?.toLowerCase().endsWith('.mp4')
+  const modalVideoUrl = selectedModalVocab?.video_url?.trim() || ''
+  const isSafeMediaUrl = modalVideoUrl.startsWith('/') || /^https?:\/\//i.test(modalVideoUrl)
+  const isMp4 = isSafeMediaUrl && modalVideoUrl.toLowerCase().endsWith('.mp4')
+  const modalEmbedUrl = modalVideoUrl && !isMp4 ? getEmbedYoutubeUrl(modalVideoUrl) : ''
 
   // Hide header on admin and auth pages (login, register, forgot-password, reset-password)
   const isAuthPage =
@@ -369,29 +477,39 @@ export default function Header() {
                   </div>
                 ) : (
                   <ul className="space-y-1">
-                    {results.map((item) => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleResultClick(item)}
-                          className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-[#F4F9FF] transition flex items-center justify-between gap-2 group cursor-pointer"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="font-bold text-[#1E1E1E] text-sm group-hover:text-[#1A8CFF] transition-colors">
-                              {item.word}
-                            </span>
-                            {item.meaning && (
-                              <span className="text-xs text-[#6B6B6B] block truncate">
-                                {item.meaning}
+                    {results.map((item) => {
+                      const isLockedWord = !isWordTopicFree(item) && !isVip
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleResultClick(item)}
+                            className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-[#F4F9FF] transition flex items-center justify-between gap-2 group cursor-pointer"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className="font-bold text-[#1E1E1E] text-sm group-hover:text-[#1A8CFF] transition-colors">
+                                {item.word}
+                              </span>
+                              {item.meaning && (
+                                <span className="text-xs text-[#6B6B6B] block truncate">
+                                  {item.meaning}
+                                </span>
+                              )}
+                            </div>
+                            {isLockedWord ? (
+                              <span className="shrink-0 inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-[#FFF1C9] text-[#9A5B00]">
+                                <Lock className="w-3 h-3" />
+                                <span>VIP</span>
+                              </span>
+                            ) : (
+                              <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-[#EAF4FF] text-[#1A8CFF] group-hover:bg-[#1A8CFF] group-hover:text-white transition">
+                                Xem video
                               </span>
                             )}
-                          </div>
-                          <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-[#EAF4FF] text-[#1A8CFF] group-hover:bg-[#1A8CFF] group-hover:text-white transition">
-                            Xem video
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                          </button>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </div>
@@ -550,7 +668,7 @@ export default function Header() {
                   Đăng nhập
                 </Link>
                 <Link
-                  href="/login"
+                  href="/login?mode=register"
                   className="hidden sm:inline-flex px-4 sm:px-5 py-2 rounded-full font-semibold text-xs sm:text-sm text-white bg-gradient-to-r from-[#B0173C] to-[#F0436A] hover:brightness-105 shadow-sm transition-all"
                 >
                   Đăng ký
@@ -604,16 +722,25 @@ export default function Header() {
               {/* Mobile search results */}
               {results.length > 0 && query && (
                 <div className="mt-2 max-h-56 overflow-y-auto bg-white rounded-xl border border-[#DCEBFC] p-2 space-y-1">
-                  {results.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => handleResultClick(item)}
-                      className="w-full text-left p-2.5 rounded-lg hover:bg-[#F4F9FF] flex items-center justify-between text-xs"
-                    >
-                      <span className="font-bold text-[#1E1E1E]">{item.word}</span>
-                      <span className="text-[#1A8CFF] font-semibold">Xem video</span>
-                    </button>
-                  ))}
+                  {results.map((item) => {
+                    const isLockedWord = !isWordTopicFree(item) && !isVip
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => handleResultClick(item)}
+                        className="w-full text-left p-2.5 rounded-lg hover:bg-[#F4F9FF] flex items-center justify-between text-xs"
+                      >
+                        <span className="font-bold text-[#1E1E1E]">{item.word}</span>
+                        {isLockedWord ? (
+                          <span className="inline-flex items-center gap-1 text-[#9A5B00] font-bold">
+                            <Lock className="w-3 h-3" /> VIP
+                          </span>
+                        ) : (
+                          <span className="text-[#1A8CFF] font-semibold">Xem video</span>
+                        )}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -690,7 +817,7 @@ export default function Header() {
                     Đăng nhập
                   </Link>
                   <Link
-                    href="/login"
+                    href="/login?mode=register"
                     className="flex justify-center items-center py-2.5 rounded-full font-semibold text-sm text-white bg-gradient-to-r from-[#B0173C] to-[#F0436A]"
                   >
                     Đăng ký
@@ -748,24 +875,27 @@ export default function Header() {
             {/* Video Content */}
             <div className="p-6 space-y-4">
               <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black shadow-inner flex items-center justify-center">
-                {selectedModalVocab.video_url ? (
-                  isMp4 ? (
-                    <video
-                      src={selectedModalVocab.video_url}
-                      controls
-                      autoPlay
-                      playsInline
-                      className="w-full h-full object-contain"
-                    />
-                  ) : (
-                    <iframe
-                      src={getEmbedYoutubeUrl(selectedModalVocab.video_url)}
-                      title={selectedModalVocab.word}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  )
+                {loadingModalVocab ? (
+                  <div className="flex flex-col items-center gap-2 text-white/80 p-6">
+                    <Loader2 className="w-7 h-7 animate-spin text-[#1A8CFF]" />
+                    <span className="text-xs font-medium">Đang tải video minh họa...</span>
+                  </div>
+                ) : isMp4 ? (
+                  <video
+                    src={modalVideoUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-contain"
+                  />
+                ) : modalEmbedUrl ? (
+                  <iframe
+                    src={modalEmbedUrl}
+                    title={selectedModalVocab.word}
+                    className="w-full h-full border-0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
                 ) : (
                   <div className="text-center text-white/70 p-6">
                     <p className="font-semibold text-sm">Chưa có video minh họa cho từ này</p>

@@ -5,10 +5,7 @@ import { supabase } from '@/lib/supabaseClient'
 import {
   ClipboardCheck,
   Crown,
-  ChevronRight,
-  BookOpen,
   ArrowRight,
-  Sparkles,
 } from 'lucide-react'
 
 interface Topic {

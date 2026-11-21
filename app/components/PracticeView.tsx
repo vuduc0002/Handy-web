@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
+import { isVipProfile } from '@/lib/types'
 
 export interface Vocabulary {
   id: string
@@ -55,6 +56,18 @@ function extractYouTubeId(url: string): string | null {
   return null
 }
 
+/**
+ * Hàm băm tất định (deterministic hash) để sắp xếp ngẫu nhiên đáp án Quiz ổn định mà không gọi Math.random trong render
+ */
+function deterministicHash(input: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
 interface PracticeViewProps {
   topicId?: string
   initialTopic?: Topic | null
@@ -63,7 +76,6 @@ interface PracticeViewProps {
 }
 
 export default function PracticeView({
-  topicId,
   initialTopic,
   initialVocabularies,
   allTopics = [],
@@ -73,9 +85,17 @@ export default function PracticeView({
   const manParam = searchParams.get('man')
 
   const topic: Topic = initialTopic || DEFAULT_TOPIC
-  const rawVocabs = (initialVocabularies && initialVocabularies.length > 0)
-    ? initialVocabularies
-    : DEFAULT_VOCABULARIES
+  const [vipVocabularies, setVipVocabularies] = useState<Vocabulary[]>([])
+
+  const rawVocabs = useMemo(() => {
+    if (initialTopic && !initialTopic.is_free) {
+      return vipVocabularies
+    }
+    if (initialVocabularies && initialVocabularies.length > 0) {
+      return initialVocabularies
+    }
+    return DEFAULT_VOCABULARIES
+  }, [initialTopic, initialVocabularies, vipVocabularies])
 
   // Mode: 'flash' | 'quiz'
   const [mode, setMode] = useState<'flash' | 'quiz'>(() => {
@@ -87,36 +107,38 @@ export default function PracticeView({
     return manParam === 'star' ? 'star' : 'all'
   })
 
+  const [prevManParam, setPrevManParam] = useState<string | null>(manParam)
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isFlipped, setIsFlipped] = useState(false)
-  const [learnedIds, setLearnedIds] = useState<Set<string>>(new Set())
-  const [reviewIds, setReviewIds] = useState<Set<string>>(new Set())
-  const [starredWords, setStarredWords] = useState<Record<string, boolean>>({})
-  const [isFinished, setIsFinished] = useState(() => manParam === 'done')
-  const [isLocked, setIsLocked] = useState(false)
-  const [checkingAuth, setCheckingAuth] = useState(false)
-
-  // Quiz state
-  const [pickedOption, setPickedOption] = useState<number | null>(null)
-  const [quizScore, setQuizScore] = useState(0)
-
-  // Load starred words from localStorage
-  useEffect(() => {
+  const [starredWords, setStarredWords] = useState<Record<string, boolean>>(() => {
+    if (typeof window === 'undefined') return {}
     try {
       const stored = localStorage.getItem('handy-starred-signs')
       if (stored) {
         const parsed = JSON.parse(stored)
         if (parsed && typeof parsed === 'object') {
-          setStarredWords(parsed)
+          return parsed as Record<string, boolean>
         }
       }
     } catch {
       // ignore
     }
-  }, [])
+    return {}
+  })
+  const [isFinished, setIsFinished] = useState(() => manParam === 'done')
+  const [isLocked, setIsLocked] = useState(false)
+  const [isUserVip, setIsUserVip] = useState(false)
+  const [checkingAuth, setCheckingAuth] = useState<boolean>(
+    () => Boolean(initialTopic && !initialTopic.is_free)
+  )
 
-  // Handle man query param changes
-  useEffect(() => {
+  // Quiz state
+  const [pickedOption, setPickedOption] = useState<number | null>(null)
+  const [quizScore, setQuizScore] = useState(0)
+
+  // Đồng bộ query param ?man=... khi điều hướng mà không dùng setState trong useEffect
+  if (manParam !== prevManParam) {
+    setPrevManParam(manParam)
     if (manParam === 'quiz') {
       setMode('quiz')
       setIsFinished(false)
@@ -127,40 +149,69 @@ export default function PracticeView({
     } else if (manParam === 'done') {
       setIsFinished(true)
     }
-  }, [manParam])
+  }
 
-  // VIP access check via Supabase
+  // Kiểm tra VIP cho cả sidebar danh sách chủ đề & tải từ vựng khi là chủ đề VIP
   useEffect(() => {
     let isMounted = true
-    if (initialTopic && !initialTopic.is_free) {
-      setCheckingAuth(true)
-      supabase.auth.getUser().then(async ({ data: { user } }) => {
-        if (!user) {
-          if (isMounted) {
-            setIsLocked(true)
-            setCheckingAuth(false)
-          }
-          return
+
+    async function verifyAccessAndLoad() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+
+        let hasAccess = false
+        if (user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('is_premium, vip_until, role, plan_type')
+            .eq('id', user.id)
+            .maybeSingle()
+
+          if (!isMounted) return
+          hasAccess = isVipProfile(profile)
+          setIsUserVip(hasAccess)
+        } else if (isMounted) {
+          setIsUserVip(false)
         }
 
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('is_premium, vip_until, role')
-          .eq('id', user.id)
-          .maybeSingle()
-
-        if (isMounted) {
-          const isVipValid =
-            profile?.is_premium === true &&
-            (!profile?.vip_until || new Date(profile.vip_until) > new Date())
-          const hasAccess = profile?.role === 'ADMIN' || isVipValid
+        if (initialTopic && !initialTopic.is_free) {
           if (!hasAccess) {
-            setIsLocked(true)
+            if (isMounted) setIsLocked(true)
+            return
           }
+
+          const { data: vocabsData, error: vocabsError } = await supabase
+            .from('vocabularies')
+            .select('id, word, meaning, description, video_url')
+            .eq('topic_id', initialTopic.id)
+            .eq('is_deleted', false)
+            .order('created_at', { ascending: true })
+
+          if (vocabsError) {
+            throw vocabsError
+          }
+
+          if (isMounted) {
+            setVipVocabularies((vocabsData as Vocabulary[]) ?? [])
+            setIsLocked(false)
+          }
+        }
+      } catch (err) {
+        console.error('[PracticeView] Lỗi kiểm tra quyền truy cập:', err)
+        if (isMounted && initialTopic && !initialTopic.is_free) {
+          setIsLocked(true)
+        }
+      } finally {
+        if (isMounted) {
           setCheckingAuth(false)
         }
-      })
+      }
     }
+
+    void verifyAccessAndLoad()
+
     return () => {
       isMounted = false
     }
@@ -178,19 +229,32 @@ export default function PracticeView({
   const total = activeVocabs.length
   const currentVocab = activeVocabs[Math.min(currentIndex, Math.max(0, total - 1))]
 
-  // Generate 4 options for Quiz
+  // Generate 4 options for Quiz (Pure & Deterministic, hỗ trợ fallback khi chủ đề < 4 từ)
   const quizOptions = useMemo(() => {
     if (!currentVocab) return []
     const correct = currentVocab.word
-    const distractors = rawVocabs
-      .map((v) => v.word)
-      .filter((w) => w !== correct)
-    
-    // Shuffle distractors
-    const shuffledDistractors = [...distractors].sort(() => 0.5 - Math.random())
-    const chosen = [correct, ...shuffledDistractors.slice(0, 3)]
-    // Stable shuffle for the current question
-    return chosen.sort(() => 0.5 - Math.random())
+    const poolSet = new Set<string>()
+    rawVocabs.forEach((v) => {
+      if (v.word !== correct) poolSet.add(v.word)
+    })
+    if (poolSet.size < 3) {
+      DEFAULT_VOCABULARIES.forEach((fb) => {
+        if (fb.word !== correct) poolSet.add(fb.word)
+      })
+    }
+
+    const distractors = Array.from(poolSet).sort(
+      (a, b) =>
+        deterministicHash(`${currentVocab.id}:d:${a}`) -
+        deterministicHash(`${currentVocab.id}:d:${b}`)
+    )
+
+    const chosen = [correct, ...distractors.slice(0, 3)]
+    return chosen.sort(
+      (a, b) =>
+        deterministicHash(`${currentVocab.id}:opt:${a}`) -
+        deterministicHash(`${currentVocab.id}:opt:${b}`)
+    )
   }, [currentVocab, rawVocabs])
 
   // Star toggle
@@ -243,18 +307,11 @@ export default function PracticeView({
 
   const handleMastered = () => {
     if (!currentVocab) return
-    setLearnedIds((prev) => new Set(prev).add(currentVocab.id))
-    setReviewIds((prev) => {
-      const next = new Set(prev)
-      next.delete(currentVocab.id)
-      return next
-    })
     goToNext()
   }
 
   const handleNeedReview = () => {
     if (!currentVocab) return
-    setReviewIds((prev) => new Set(prev).add(currentVocab.id))
     goToNext()
   }
 
@@ -276,8 +333,6 @@ export default function PracticeView({
     setIsFlipped(false)
     setPickedOption(null)
     setQuizScore(0)
-    setLearnedIds(new Set())
-    setReviewIds(new Set())
     setIsFinished(false)
     if (newMode) setMode(newMode)
     if (newDeck) setDeck(newDeck)
@@ -286,7 +341,7 @@ export default function PracticeView({
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isFinished) return
+      if (isFinished || total === 0) return
       const target = e.target as HTMLElement | null
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
 
@@ -319,7 +374,7 @@ export default function PracticeView({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [mode, isFinished, pickedOption, quizOptions, goToNext, goToPrev, toggleStar, handleSelectQuizOption])
+  }, [mode, isFinished, total, pickedOption, quizOptions, goToNext, goToPrev, toggleStar, handleSelectQuizOption])
 
   // Progress percentage
   const doneCount = isFinished
@@ -328,11 +383,28 @@ export default function PracticeView({
   const progressPercent = total > 0 ? Math.round((doneCount / total) * 100) : 0
 
   // Video embed & Thumbnail
-  const ytid = currentVocab ? extractYouTubeId(currentVocab.video_url) : null
+  const rawPracticeVideoUrl = currentVocab?.video_url?.trim() || ''
+  const isSafeMediaUrl =
+    rawPracticeVideoUrl.startsWith('/') || /^https?:\/\//i.test(rawPracticeVideoUrl)
+  const ytid = currentVocab ? extractYouTubeId(rawPracticeVideoUrl) : null
   const cardImg = ytid
     ? `https://i.ytimg.com/vi/${ytid}/hqdefault.jpg`
     : '/assets/the-xin-chao.png'
-  const isMp4 = currentVocab?.video_url?.toLowerCase().endsWith('.mp4')
+  const isMp4 = isSafeMediaUrl && rawPracticeVideoUrl.toLowerCase().endsWith('.mp4')
+  const embedPracticeUrl =
+    rawPracticeVideoUrl && !isMp4 ? getEmbedYoutubeUrl(rawPracticeVideoUrl) : ''
+
+  // Màn hình chờ kiểm tra quyền truy cập VIP (chống flash video VIP)
+  if (checkingAuth) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center px-4 bg-white font-sans">
+        <div className="w-10 h-10 border-4 border-[#1A8CFF] border-t-transparent rounded-full animate-spin mb-4" />
+        <p className="text-[#4A4A4A] font-bold text-sm">
+          Đang kiểm tra quyền truy cập chủ đề VIP...
+        </p>
+      </div>
+    )
+  }
 
   // VIP Locked Screen
   if (isLocked) {
@@ -532,8 +604,13 @@ export default function PracticeView({
                     <span className="flex-1 min-w-0 text-[14px] font-semibold text-[#1E1E1E] truncate">
                       {t.title}
                     </span>
-                    {t.is_free ? (
-                      <span className="w-5 h-5 rounded-full bg-[#1A8CFF] text-white flex items-center justify-center shrink-0">
+                    {t.is_free || isUserVip ? (
+                      <span
+                        title={t.is_free ? 'Chủ đề miễn phí' : 'Chủ đề VIP đã mở khóa'}
+                        className={`w-5 h-5 rounded-full text-white flex items-center justify-center shrink-0 ${
+                          t.is_free ? 'bg-[#1A8CFF]' : 'bg-[#17A673]'
+                        }`}
+                      >
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                           <path d="m5 12 5 5L20 7" />
                         </svg>
@@ -564,7 +641,9 @@ export default function PracticeView({
               </span>
             </span>
             <span className="text-sm font-semibold text-[#1A8CFF]">
-              {isFinished
+              {total === 0
+                ? 'Chưa có từ vựng'
+                : isFinished
                 ? 'Hoàn thành'
                 : `${mode === 'flash' ? 'Thẻ ' : 'Câu '}${currentIndex + 1}/${total}`}
             </span>
@@ -580,6 +659,23 @@ export default function PracticeView({
               }}
             />
           </div>
+
+          {total === 0 && !isFinished && (
+            <div className="flex flex-col items-center justify-center text-center py-12 px-4 gap-3 bg-white rounded-2xl border border-[#E7EEF8]">
+              <p className="text-base font-bold text-[#1E1E1E]">
+                Chủ đề này chưa có từ vựng để luyện tập
+              </p>
+              <p className="text-sm text-[#6B6B6B] max-w-md">
+                Vui lòng chọn một chủ đề khác ở danh sách bên trái hoặc quay lại trang chủ đề.
+              </p>
+              <Link
+                href="/topics"
+                className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1A8CFF] hover:bg-[#0B6FE0] text-white text-sm font-semibold transition"
+              >
+                Xem các chủ đề khác
+              </Link>
+            </div>
+          )}
 
           {/* ======================= MÀN 1: FLASHCARD ======================= */}
           {mode === 'flash' && !isFinished && currentVocab && (
@@ -736,15 +832,15 @@ export default function PracticeView({
                       {isFlipped && (
                         isMp4 ? (
                           <video
-                            src={currentVocab.video_url}
+                            src={rawPracticeVideoUrl}
                             autoPlay
                             controls
                             playsInline
                             className="absolute inset-0 z-10 w-full h-full object-cover border-0"
                           />
-                        ) : (
+                        ) : embedPracticeUrl ? (
                           <iframe
-                            src={getEmbedYoutubeUrl(currentVocab.video_url)}
+                            src={embedPracticeUrl}
                             title={`Video ký hiệu ${currentVocab.word}`}
                             loading="lazy"
                             referrerPolicy="strict-origin-when-cross-origin"
@@ -752,6 +848,10 @@ export default function PracticeView({
                             allowFullScreen
                             className="absolute inset-0 z-10 w-full h-full border-0"
                           />
+                        ) : (
+                          <span className="relative z-10 text-xs font-semibold text-white/85 bg-black/30 px-3 py-1.5 rounded-full">
+                            Chưa có video minh họa
+                          </span>
                         )
                       )}
                     </div>
@@ -864,15 +964,15 @@ export default function PracticeView({
                 {/* Video / Iframe */}
                 {isMp4 ? (
                   <video
-                    src={currentVocab.video_url}
+                    src={rawPracticeVideoUrl}
                     autoPlay
                     controls
                     playsInline
                     className="absolute inset-0 z-10 w-full h-full object-cover border-0"
                   />
-                ) : (
+                ) : embedPracticeUrl ? (
                   <iframe
-                    src={getEmbedYoutubeUrl(currentVocab.video_url)}
+                    src={embedPracticeUrl}
                     title={`Video ký hiệu ${currentVocab.word}`}
                     loading="lazy"
                     referrerPolicy="strict-origin-when-cross-origin"
@@ -880,6 +980,10 @@ export default function PracticeView({
                     allowFullScreen
                     className="absolute inset-0 z-10 w-full h-full border-0"
                   />
+                ) : (
+                  <span className="relative z-10 text-xs font-semibold text-white/85 bg-black/30 px-3 py-1.5 rounded-full">
+                    Chưa có video minh họa
+                  </span>
                 )}
               </div>
 

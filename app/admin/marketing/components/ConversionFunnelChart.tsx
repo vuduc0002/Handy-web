@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useSyncExternalStore } from 'react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -24,6 +24,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 
+const emptySubscribe = () => () => {}
+
 interface FunnelStep {
   step: string
   name: string
@@ -38,12 +40,62 @@ interface FunnelStep {
   optimizationAction: string
 }
 
-export default function ConversionFunnelChart() {
-  const [mounted, setMounted] = useState(false)
+function CustomFunnelTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload: FunnelStep }>
+}) {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload
+    return (
+      <div className="bg-gray-900 text-white p-3.5 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[220px]">
+        <div className="flex items-center justify-between border-b border-gray-800 pb-2 mb-2">
+          <span className="font-bold text-[#7FAAFF]">{data.step}: {data.name}</span>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex justify-between">
+            <span className="text-gray-400">Số lượng:</span>
+            <span className="font-mono font-bold text-white text-sm">
+              {data.users.toLocaleString('vi-VN')} người
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">% So với đầu phễu:</span>
+            <span className="font-mono font-bold text-emerald-400">
+              {data.overallConversion}%
+            </span>
+          </div>
+          {data.conversionFromPrev !== null && (
+            <div className="flex justify-between">
+              <span className="text-gray-400">CR từ bước trước:</span>
+              <span className="font-mono font-semibold text-blue-300">
+                {data.conversionFromPrev}%
+              </span>
+            </div>
+          )}
+          {data.dropOffRate !== null && (
+            <div className="flex justify-between text-rose-300 pt-1 border-t border-gray-800">
+              <span>Rớt lại (Drop-off):</span>
+              <span className="font-mono font-bold">
+                {data.dropOffRate}% (-{data.dropOffUsers?.toLocaleString('vi-VN')})
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+  return null
+}
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+export default function ConversionFunnelChart() {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
 
   const funnelData: FunnelStep[] = [
     {
@@ -99,57 +151,6 @@ export default function ConversionFunnelChart() {
       optimizationAction: 'Thanh toán VietQR SePAY tự động duyệt trong 3 giây',
     },
   ]
-
-  // Custom Tooltip cho Bar Chart
-  const CustomFunnelTooltip = ({
-    active,
-    payload,
-  }: {
-    active?: boolean
-    payload?: any[]
-  }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload as FunnelStep
-      return (
-        <div className="bg-gray-900 text-white p-3.5 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[220px]">
-          <div className="flex items-center justify-between border-b border-gray-800 pb-2 mb-2">
-            <span className="font-bold text-[#7FAAFF]">{data.step}: {data.name}</span>
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-gray-400">Số lượng:</span>
-              <span className="font-mono font-bold text-white text-sm">
-                {data.users.toLocaleString('vi-VN')} người
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">% So với đầu phễu:</span>
-              <span className="font-mono font-bold text-emerald-400">
-                {data.overallConversion}%
-              </span>
-            </div>
-            {data.conversionFromPrev !== null && (
-              <div className="flex justify-between">
-                <span className="text-gray-400">CR từ bước trước:</span>
-                <span className="font-mono font-semibold text-blue-300">
-                  {data.conversionFromPrev}%
-                </span>
-              </div>
-            )}
-            {data.dropOffRate !== null && (
-              <div className="flex justify-between text-rose-300 pt-1 border-t border-gray-800">
-                <span>Rớt lại (Drop-off):</span>
-                <span className="font-mono font-bold">
-                  {data.dropOffRate}% (-{data.dropOffUsers?.toLocaleString('vi-VN')})
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200/90 p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">

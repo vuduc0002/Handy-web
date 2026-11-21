@@ -22,9 +22,6 @@ import {
   X,
   ExternalLink,
   Calendar,
-  User,
-  Tag,
-  ArrowUpDown,
 } from 'lucide-react'
 
 const STATUS_CONFIG: Record<
@@ -97,29 +94,34 @@ export default function AdminSupportPage() {
   const fetchRequests = useCallback(async () => {
     setLoading(true)
     try {
-      // 1. Gọi trực tiếp bằng Supabase client (với session/RLS)
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const token = session?.access_token
+
+      // 1. Gọi qua Server API endpoint đã bảo vệ bằng Admin JWT
+      if (token) {
+        const res = await fetch('/api/admin/support', {
+          cache: 'no-store',
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (res.ok) {
+          const json = await res.json()
+          if (json.data) {
+            setRequests(json.data as SupportRequest[])
+            return
+          }
+        }
+      }
+
+      // 2. Dự phòng gọi qua Supabase client (với RLS của Admin)
       const { data, error } = await supabase
         .from('support_requests')
         .select('*')
         .order('created_at', { ascending: false })
 
-      if (!error && data && data.length > 0) {
+      if (!error && data) {
         setRequests((data as SupportRequest[]) || [])
-        return
-      }
-
-      // 2. Dự phòng: Gọi qua Server API endpoint nếu client RLS không trả về dữ liệu (hỗ trợ giả lập session)
-      const res = await fetch('/api/admin/support', { cache: 'no-store' })
-      if (res.ok) {
-        const json = await res.json()
-        if (json.data) {
-          setRequests(json.data as SupportRequest[])
-          return
-        }
-      }
-
-      if (data) {
-        setRequests(data as SupportRequest[])
       }
     } catch (err) {
       console.error('Lỗi khi fetch support requests:', err)
@@ -129,42 +131,32 @@ export default function AdminSupportPage() {
     }
   }, [])
 
-  // 1. Verify ADMIN role
+  // 1. Verify ADMIN role (Xóa bỏ hoàn toàn mockAdmin backdoor)
   useEffect(() => {
     let isMounted = true
 
     const verifyAdmin = async () => {
       try {
-        // Cho phép chế độ giả lập session admin khi có ?mockAdmin=true hoặc localStorage
-        const isMock =
-          typeof window !== 'undefined' &&
-          (window.location.search.includes('mockAdmin=true') ||
-            localStorage.getItem('admin_session') === 'true')
-
         const {
           data: { user },
         } = await supabase.auth.getUser()
 
-        if (!user && !isMock) {
+        if (!user) {
           alert('Bạn không có quyền truy cập trang này')
           router.push('/')
           return
         }
 
-        if (user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('id', user.id)
-            .maybeSingle()
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle()
 
-          if (!profile || profile.role !== 'ADMIN') {
-            if (!isMock) {
-              alert('Bạn không có quyền truy cập trang này')
-              router.push('/')
-              return
-            }
-          }
+        if (!profile || profile.role !== 'ADMIN') {
+          alert('Bạn không có quyền truy cập trang này')
+          router.push('/')
+          return
         }
 
         if (isMounted) {
@@ -191,24 +183,33 @@ export default function AdminSupportPage() {
     setUpdatingId(id)
     try {
       const now = new Date().toISOString()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const token = session?.access_token
 
-      // 1. Thử gọi trực tiếp Supabase client
       let updateSuccess = false
-      const { error } = await supabase
-        .from('support_requests')
-        .update({ status: newStatus, updated_at: now })
-        .eq('id', id)
-
-      if (!error) {
-        updateSuccess = true
-      } else {
-        // 2. Dự phòng: Gọi qua Server API endpoint nếu client bị RLS chặn
+      if (token) {
         const res = await fetch('/api/admin/support', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ id, status: newStatus }),
         })
         if (res.ok) {
+          updateSuccess = true
+        }
+      }
+
+      if (!updateSuccess) {
+        const { error } = await supabase
+          .from('support_requests')
+          .update({ status: newStatus, updated_at: now })
+          .eq('id', id)
+
+        if (!error) {
           updateSuccess = true
         }
       }
@@ -271,15 +272,11 @@ export default function AdminSupportPage() {
 
   // Pagination
   const totalPages = Math.ceil(filteredRequests.length / itemsPerPage) || 1
+  const safeCurrentPage = Math.min(currentPage, totalPages)
   const paginatedRequests = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage
+    const start = (safeCurrentPage - 1) * itemsPerPage
     return filteredRequests.slice(start, start + itemsPerPage)
-  }, [filteredRequests, currentPage, itemsPerPage])
-
-  // Reset page when filter changes
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [statusFilter, categoryFilter, searchTerm])
+  }, [filteredRequests, safeCurrentPage, itemsPerPage])
 
   // Count stats
   const stats = useMemo(() => {
@@ -301,7 +298,7 @@ export default function AdminSupportPage() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-[70vh] flex flex-col items-center justify-center">
+      <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col items-center justify-center">
         <Loader2 className="w-8 h-8 text-gray-800 animate-spin mb-3" />
         <p className="text-gray-500 font-semibold text-xs tracking-wide uppercase">
           Đang xác thực quyền quản trị...
@@ -418,14 +415,20 @@ export default function AdminSupportPage() {
             <input
               type="text"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value)
+                setCurrentPage(1)
+              }}
               placeholder="Tìm theo tên người gửi, email, số điện thoại hoặc nội dung..."
               className="w-full pl-9 pr-8 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-gray-900 focus:bg-white transition-colors"
             />
             {searchTerm && (
               <button
                 type="button"
-                onClick={() => setSearchTerm('')}
+                onClick={() => {
+                  setSearchTerm('')
+                  setCurrentPage(1)
+                }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
@@ -440,9 +443,10 @@ export default function AdminSupportPage() {
               <Filter className="w-3.5 h-3.5 text-gray-400" />
               <select
                 value={statusFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setStatusFilter(e.target.value as 'ALL' | SupportStatus)
-                }
+                  setCurrentPage(1)
+                }}
                 className="py-2 px-3 text-xs bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-medium focus:outline-none focus:border-gray-900 cursor-pointer"
               >
                 <option value="ALL">Tất cả trạng thái</option>
@@ -456,7 +460,10 @@ export default function AdminSupportPage() {
             {categories.length > 0 && (
               <select
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
                 className="py-2 px-3 text-xs bg-gray-50 border border-gray-200 rounded-lg text-gray-700 font-medium focus:outline-none focus:border-gray-900 cursor-pointer"
               >
                 <option value="ALL">Tất cả chủ đề</option>
@@ -666,11 +673,11 @@ export default function AdminSupportPage() {
               <div>
                 Hiển thị{' '}
                 <span className="font-semibold text-gray-900">
-                  {(currentPage - 1) * itemsPerPage + 1}
+                  {(safeCurrentPage - 1) * itemsPerPage + 1}
                 </span>{' '}
                 -{' '}
                 <span className="font-semibold text-gray-900">
-                  {Math.min(currentPage * itemsPerPage, filteredRequests.length)}
+                  {Math.min(safeCurrentPage * itemsPerPage, filteredRequests.length)}
                 </span>{' '}
                 trong tổng số{' '}
                 <span className="font-semibold text-gray-900">
@@ -682,8 +689,8 @@ export default function AdminSupportPage() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(Math.max(safeCurrentPage - 1, 1))}
+                  disabled={safeCurrentPage <= 1}
                   className="p-1.5 rounded-md hover:bg-white border border-transparent hover:border-gray-200 text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   title="Trang trước"
                 >
@@ -691,13 +698,13 @@ export default function AdminSupportPage() {
                 </button>
 
                 <div className="px-2 font-medium">
-                  Trang {currentPage} / {totalPages}
+                  Trang {safeCurrentPage} / {totalPages}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage(Math.min(safeCurrentPage + 1, totalPages))}
+                  disabled={safeCurrentPage >= totalPages}
                   className="p-1.5 rounded-md hover:bg-white border border-transparent hover:border-gray-200 text-gray-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
                   title="Trang sau"
                 >

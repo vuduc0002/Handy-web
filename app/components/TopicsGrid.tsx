@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -11,14 +10,12 @@ import {
   Search,
   BookOpen,
   Sparkles,
-  Layers,
   Heart,
   Smile,
   Users,
   Compass,
 } from 'lucide-react'
 import { isVipProfile, Profile } from '@/lib/types'
-import { toast } from '@/lib/toast'
 
 export interface Topic {
   id: string
@@ -59,7 +56,6 @@ function TopicCardSkeleton() {
 }
 
 export default function TopicsGrid({ initialTopics }: TopicsGridProps = {}) {
-  const router = useRouter()
   const [topics, setTopics] = useState<Topic[]>(initialTopics || [])
   const [profile, setProfile] = useState<Partial<Profile> | null>(null)
   const [loading, setLoading] = useState<boolean>(!initialTopics || initialTopics.length === 0)
@@ -71,10 +67,6 @@ export default function TopicsGrid({ initialTopics }: TopicsGridProps = {}) {
 
     const loadData = async () => {
       try {
-        if (!topics || topics.length === 0) {
-          setLoading(true)
-        }
-
         const [topicsRes, userRes] = await Promise.all([
           supabase
             .from('topics')

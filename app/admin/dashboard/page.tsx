@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -18,8 +18,6 @@ import {
   PieChart as PieChartIcon,
   Crown,
   Clock,
-  Sparkles,
-  BarChart2,
 } from 'lucide-react'
 import UserAcquisitionChart from './components/UserAcquisitionChart'
 import TransactionHealthChart from './components/TransactionHealthChart'
@@ -58,22 +56,133 @@ interface Transaction {
   user_email?: string
 }
 
+const emptySubscribe = () => () => {}
+
+function formatCurrencyVND(val: number): string {
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
+}
+
+/**
+ * Chống CSV Formula Injection (escape dấu ngoặc kép và chặn ký tự đầu dòng =, +, -, @, \t, \r)
+ */
+function sanitizeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value)
+  const escaped = raw.replace(/"/g, '""')
+  if (/^[=+\-@\t\r]/.test(escaped)) {
+    return `"'${escaped}"`
+  }
+  return `"${escaped}"`
+}
+
+function CustomDashboardAreaTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ value?: number }>
+  label?: string
+}) {
+  if (active && payload && payload.length) {
+    const val = Number(payload[0].value ?? 0)
+    return (
+      <div className="bg-gray-900 text-white px-3 py-2 rounded-md shadow-md text-xs border border-gray-800">
+        <p className="text-gray-400 font-medium">Ngày {label}</p>
+        <p className="text-emerald-400 font-bold text-sm mt-0.5 font-mono">
+          {formatCurrencyVND(val)}
+        </p>
+      </div>
+    )
+  }
+  return null
+}
+
+function CustomDashboardPieTooltip({
+  active,
+  payload,
+  vipUsersCount,
+}: {
+  active?: boolean
+  payload?: Array<{ name?: string; value?: number }>
+  vipUsersCount: number
+}) {
+  if (active && payload && payload.length) {
+    const item = payload[0]
+    const val = Number(item.value ?? 0)
+    return (
+      <div className="bg-gray-900 text-white px-3 py-2 rounded-md shadow-md text-xs border border-gray-800">
+        <p className="text-gray-300 font-medium">{item.name}</p>
+        <p className="text-amber-400 font-bold text-sm mt-0.5 font-mono">
+          {val} học viên ({vipUsersCount > 0 ? ((val / vipUsersCount) * 100).toFixed(1) : 0}%)
+        </p>
+      </div>
+    )
+  }
+  return null
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter()
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [authorized, setAuthorized] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
 
   // Raw data from Supabase
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
 
-  useEffect(() => {
-    setMounted(true)
+  // Helper: Lấy JWT token của session hiện tại
+  const getAuthToken = useCallback(async (): Promise<string | null> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    return session?.access_token ?? null
   }, [])
 
-  // 1. Verify ADMIN role
+  // 1. Fetch data from Server-side API (khai báo trước useEffect)
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      setLoading(true)
+
+      const token = await getAuthToken()
+      if (!token) {
+        alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+        router.push('/')
+        return
+      }
+
+      const res = await fetch('/api/admin/dashboard', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+
+      if (res.ok) {
+        const json = await res.json()
+        setProfiles(json.profiles || [])
+        setTransactions(json.transactions || [])
+        return
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        alert('Phiên quản trị đã hết hạn hoặc không có quyền Admin.')
+        router.push('/')
+        return
+      }
+
+      console.error('Lỗi khi tải dữ liệu admin:', res.status)
+    } catch (err) {
+      console.error('Lỗi khi tải dữ liệu dashboard:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [getAuthToken, router])
+
+  // 2. Verify ADMIN role
   useEffect(() => {
     let isMounted = true
 
@@ -117,62 +226,14 @@ export default function AdminDashboardPage() {
     return () => {
       isMounted = false
     }
-  }, [router])
-
-  // Helper: Lấy JWT token của session hiện tại
-  const getAuthToken = async (): Promise<string | null> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-    return session?.access_token ?? null
-  }
-
-  // 2. Fetch data from Server-side API (bypassing RLS with supabaseAdmin)
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true)
-
-      const token = await getAuthToken()
-      if (!token) {
-        alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
-        router.push('/')
-        return
-      }
-
-      const res = await fetch('/api/admin/dashboard', {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-
-      if (res.ok) {
-        const json = await res.json()
-        setProfiles(json.profiles || [])
-        setTransactions(json.transactions || [])
-        return
-      }
-
-      if (res.status === 401 || res.status === 403) {
-        alert('Phiên quản trị đã hết hạn hoặc không có quyền Admin.')
-        router.push('/')
-        return
-      }
-
-      console.error('Lỗi khi tải dữ liệu admin:', res.status)
-    } catch (err) {
-      console.error('Lỗi khi tải dữ liệu dashboard:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [router, fetchDashboardData])
 
   // Helper kiểm tra VIP còn hạn
   const isVipUser = (p: Profile) =>
     Boolean(p.is_premium && (!p.vip_until || new Date(p.vip_until) > new Date()))
 
   // Helper định dạng tiền tệ VND
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
-  }
+  const formatCurrency = formatCurrencyVND
 
   // 3. Tính toán 4 Overview Metrics
   const stats = useMemo(() => {
@@ -218,12 +279,14 @@ export default function AdminDashboardPage() {
       }
     })
 
-    let revenueGrowth = '+12.5%'
+    let revenueGrowth = '0%'
     let isPositiveGrowth = true
     if (revenueLastMonth > 0) {
       const rate = ((revenueThisMonth - revenueLastMonth) / revenueLastMonth) * 100
       isPositiveGrowth = rate >= 0
       revenueGrowth = `${isPositiveGrowth ? '+' : ''}${rate.toFixed(1)}%`
+    } else if (revenueThisMonth > 0) {
+      revenueGrowth = '+100%'
     }
 
     return {
@@ -355,13 +418,13 @@ export default function AdminDashboardPage() {
       const amountVal = Number(tx.transferAmount ?? tx.amount ?? 0)
       const dateStr = tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : ''
       return [
-        `"${tx.id}"`,
-        `"${tx.user_id}"`,
-        `"${tx.user_email || ''}"`,
+        sanitizeCsvCell(tx.id),
+        sanitizeCsvCell(tx.user_id),
+        sanitizeCsvCell(tx.user_email || ''),
         amountVal,
-        `"${tx.payment_method || 'VIETQR'}"`,
-        `"${tx.status || 'SUCCESS'}"`,
-        `"${dateStr}"`,
+        sanitizeCsvCell(tx.payment_method || 'VIETQR'),
+        sanitizeCsvCell(tx.status || 'SUCCESS'),
+        sanitizeCsvCell(dateStr),
       ]
     })
 
@@ -374,52 +437,6 @@ export default function AdminDashboardPage() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-  }
-
-  // Fast Solid Tooltip for Area Chart
-  const CustomAreaTooltip = ({
-    active,
-    payload,
-    label,
-  }: {
-    active?: boolean
-    payload?: any[]
-    label?: string
-  }) => {
-    if (active && payload && payload.length) {
-      const val = Number(payload[0].value ?? 0)
-      return (
-        <div className="bg-gray-900 text-white px-3 py-2 rounded-md shadow-md text-xs border border-gray-800">
-          <p className="text-gray-400 font-medium">Ngày {label}</p>
-          <p className="text-emerald-400 font-bold text-sm mt-0.5 font-mono">
-            {formatCurrency(val)}
-          </p>
-        </div>
-      )
-    }
-    return null
-  }
-
-  // Fast Solid Tooltip for Pie Chart
-  const CustomPieTooltip = ({
-    active,
-    payload,
-  }: {
-    active?: boolean
-    payload?: any[]
-  }) => {
-    if (active && payload && payload.length) {
-      const item = payload[0]
-      return (
-        <div className="bg-gray-900 text-white px-3 py-2 rounded-md shadow-md text-xs border border-gray-800">
-          <p className="text-gray-300 font-medium">{item.name}</p>
-          <p className="text-amber-400 font-bold text-sm mt-0.5 font-mono">
-            {item.value} học viên ({stats.vipUsers > 0 ? ((item.value / stats.vipUsers) * 100).toFixed(1) : 0}%)
-          </p>
-        </div>
-      )
-    }
-    return null
   }
 
   if (checkingAuth) {
@@ -623,7 +640,7 @@ export default function AdminDashboardPage() {
                           : `${v}`
                       }
                     />
-                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Tooltip content={<CustomDashboardAreaTooltip />} />
                     <Area
                       type="monotone"
                       dataKey="revenue"
@@ -683,15 +700,15 @@ export default function AdminDashboardPage() {
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip content={<CustomPieTooltip />} />
+                    <Tooltip content={<CustomDashboardPieTooltip vipUsersCount={stats.vipUsers} />} />
                     <Legend
                       verticalAlign="bottom"
                       height={40}
                       iconType="circle"
                       iconSize={8}
-                      formatter={(val, entry: any) => (
+                      formatter={(val, entry: { payload?: { value?: number } }) => (
                         <span className="text-[11px] font-medium text-gray-700 ml-1">
-                          {val} ({entry.payload.value})
+                          {val} ({entry?.payload?.value ?? 0})
                         </span>
                       )}
                     />

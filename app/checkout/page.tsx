@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
+import { PLANS } from '@/lib/plans'
+import { isVipProfile } from '@/lib/types'
 import {
   Crown,
   Check,
@@ -16,131 +18,48 @@ import {
   CreditCard,
   ChevronRight,
   ArrowLeft,
+  RefreshCw,
 } from 'lucide-react'
 
-interface Plan {
-  id: string // '3m' | '6m' | '1y' | 'lifetime'
-  label: string
-  badge: string
-  duration: string
-  price: number // in VND
-  priceDisplay: string
-  amountDisplay: string
-  code: string
-  savings?: string
-  highlight?: boolean
-  features: string[]
-}
-
-const PLANS: Plan[] = [
-  {
-    id: '3m',
-    label: 'Gói 3 tháng',
-    badge: 'GÓI 3 THÁNG',
-    duration: '3 tháng',
-    price: 199000,
-    priceDisplay: '199.000đ',
-    amountDisplay: '199.000 VNĐ',
-    code: 'HD3M',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-    ],
-  },
-  {
-    id: '6m',
-    label: 'Gói 6 tháng',
-    badge: 'GÓI 6 THÁNG',
-    duration: '6 tháng',
-    price: 349000,
-    priceDisplay: '349.000đ',
-    amountDisplay: '349.000 VNĐ',
-    code: 'HD6M',
-    savings: 'Tiết kiệm 49.000đ',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-    ],
-  },
-  {
-    id: '1y',
-    label: 'Gói 1 năm',
-    badge: 'GÓI 1 NĂM',
-    duration: '1 năm',
-    price: 599000,
-    priceDisplay: '599.000đ',
-    amountDisplay: '599.000 VNĐ',
-    code: 'HD1Y',
-    savings: 'Tiết kiệm 79.000đ',
-    highlight: true,
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-      'Nội dung mới sớm nhất',
-    ],
-  },
-  {
-    id: 'lifetime',
-    label: 'Gói vĩnh viễn',
-    badge: 'GÓI VĨNH VIỄN',
-    duration: 'Trọn đời',
-    price: 999000,
-    priceDisplay: '999.000đ',
-    amountDisplay: '999.000 VNĐ',
-    code: 'HDLIFETIME',
-    savings: 'Không cần gia hạn',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-      'Nội dung mới sớm nhất',
-      'Cập nhật vĩnh viễn',
-    ],
-  },
-]
-
 interface ProfileData {
+  role?: string | null
   is_premium?: boolean | null
   vip_until?: string | null
   plan_type?: string | null
   email?: string | null
 }
 
+// Poll mỗi 5 giây trong tối đa 3 phút (36 lần) khớp với hướng dẫn thanh toán 1-3 phút
+const MAX_POLL_COUNT = 36
+
 function CheckoutContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const planParam = searchParams.get('plan')
 
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null)
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('1y')
   const [copiedField, setCopiedField] = useState<string | null>(null)
   const [isSuccess, setIsSuccess] = useState(false)
   const [pollCount, setPollCount] = useState(0)
+  const [manualChecking, setManualChecking] = useState(false)
+  const [manualCheckMsg, setManualCheckMsg] = useState<string | null>(null)
 
-  // Đọc gói từ query param hoặc chuyển hướng về /pricing nếu chưa chọn gói
+  const selectedPlanId =
+    planParam === 'lt'
+      ? 'lifetime'
+      : PLANS.some((p) => p.id === planParam)
+      ? (planParam as string)
+      : '1y'
+
+  // Chuyển hướng về /pricing nếu thiếu query param ?plan=...
   useEffect(() => {
-    if (loading) return
-    if (isSuccess) return
-
-    const planParam = searchParams.get('plan')
+    if (loading || isSuccess) return
     if (!planParam) {
       router.replace('/pricing')
-      return
     }
-
-    if (planParam === 'lt') {
-      setSelectedPlanId('lifetime')
-    } else if (PLANS.some((p) => p.id === planParam)) {
-      setSelectedPlanId(planParam)
-    }
-  }, [searchParams, loading, isSuccess, router])
+  }, [planParam, loading, isSuccess, router])
 
   // Thông tin ngân hàng từ biến môi trường
   const bankName = process.env.NEXT_PUBLIC_BANK_NAME || 'TPBank'
@@ -157,11 +76,18 @@ function CheckoutContent() {
     setTimeout(() => setCopiedField(null), 2500)
   }
 
-  // Kiểm tra VIP hợp lệ (xét thời hạn)
+  // Kiểm tra VIP hợp lệ thống nhất qua isVipProfile (chặn mua mới khi đang còn hạn VIP)
   const checkIsVipValid = useCallback((p: ProfileData | null): boolean => {
-    if (!p?.is_premium) return false
-    if (!p.vip_until) return true // lifetime
-    return new Date(p.vip_until) > new Date()
+    return isVipProfile(
+      p
+        ? {
+            role: p.role ?? null,
+            is_premium: Boolean(p.is_premium),
+            vip_until: p.vip_until ?? null,
+            plan_type: p.plan_type ?? null,
+          }
+        : null
+    )
   }, [])
 
   // Lấy thông tin user và profile
@@ -181,7 +107,7 @@ function CheckoutContent() {
 
         const { data: profileData } = await supabase
           .from('profiles')
-          .select('is_premium, vip_until, plan_type, email')
+          .select('role, is_premium, vip_until, plan_type, email')
           .eq('id', authUser.id)
           .maybeSingle()
 
@@ -203,15 +129,15 @@ function CheckoutContent() {
     }
   }, [router, checkIsVipValid])
 
-  // Polling: sau khi vào trang thanh toán, poll mỗi 5 giây tối đa 60 giây (12 lần)
+  // Polling: sau khi vào trang thanh toán, poll mỗi 5 giây tối đa 3 phút (36 lần)
   useEffect(() => {
     if (isSuccess || !user) return
-    if (pollCount >= 12) return // đã poll đủ 60 giây
+    if (pollCount >= MAX_POLL_COUNT) return
 
     const timer = setTimeout(async () => {
       const { data } = await supabase
         .from('profiles')
-        .select('is_premium, vip_until, plan_type, email')
+        .select('role, is_premium, vip_until, plan_type, email')
         .eq('id', user.id)
         .maybeSingle()
 
@@ -255,6 +181,34 @@ function CheckoutContent() {
     }
   }, [user, isSuccess, checkIsVipValid])
 
+  // Kiểm tra trạng thái thanh toán thủ công khi người dùng bấm nút
+  const handleManualCheck = async () => {
+    if (!user || manualChecking) return
+    setManualChecking(true)
+    setManualCheckMsg(null)
+    try {
+      const { data } = await supabase
+        .from('profiles')
+        .select('role, is_premium, vip_until, plan_type, email')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      if (checkIsVipValid(data)) {
+        setProfile(data)
+        setIsSuccess(true)
+      } else {
+        setPollCount(0) // khởi động lại chu kỳ tự động kiểm tra
+        setManualCheckMsg(
+          'Hệ thống chưa ghi nhận giao dịch mới. Nếu bạn vừa chuyển khoản, vui lòng chờ thêm 10–30 giây rồi bấm kiểm tra lại.'
+        )
+      }
+    } catch {
+      setManualCheckMsg('Không thể kết nối kiểm tra lúc này. Vui lòng thử lại.')
+    } finally {
+      setManualChecking(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center px-4">
@@ -264,7 +218,7 @@ function CheckoutContent() {
     )
   }
 
-  // Giao diện khi đã là VIP thành công
+  // Giao diện khi đã là VIP thành công (hoặc đang còn hạn VIP không cần thanh toán mới)
   if (isSuccess) {
     const isLifetime = !profile?.vip_until
     const expiryStr = profile?.vip_until
@@ -275,7 +229,9 @@ function CheckoutContent() {
         })
       : null
     const planLabel =
-      PLANS.find((p) => p.id === profile?.plan_type)?.label || 'VIP'
+      profile?.plan_type === 'custom'
+        ? 'Gói VIP Tùy Chỉnh'
+        : PLANS.find((p) => p.id === profile?.plan_type)?.label || 'VIP'
 
     return (
       <div className="min-h-[75vh] flex items-center justify-center px-4 py-16">
@@ -384,6 +340,25 @@ function CheckoutContent() {
               <Loader2 className="w-4 h-4 animate-spin text-[#F7A21B] shrink-0" />
               <span>Hệ thống tự động kích hoạt sau khi nhận tiền</span>
             </div>
+
+            {/* Nút kiểm tra thủ công */}
+            <button
+              type="button"
+              onClick={handleManualCheck}
+              disabled={manualChecking}
+              className="w-full max-w-xs inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border-2 border-[#1A8CFF] bg-[#F4F9FF] hover:bg-[#1A8CFF] text-[#1A8CFF] hover:text-white text-xs sm:text-sm font-bold transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${manualChecking ? 'animate-spin' : ''}`} />
+              <span>
+                {manualChecking ? 'Đang kiểm tra giao dịch...' : 'Tôi đã chuyển khoản — Kiểm tra ngay'}
+              </span>
+            </button>
+
+            {manualCheckMsg && (
+              <p className="text-xs text-[#B26A00] bg-[#FFF8EC] border border-[#FBE3B5] rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {manualCheckMsg}
+              </p>
+            )}
 
             {/* Nút chọn lại gói */}
             <Link
@@ -562,7 +537,8 @@ function CheckoutContent() {
                 <div className="flex items-start gap-2 text-xs sm:text-sm text-[#B0173C] leading-relaxed">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#F0436A]" />
                   <span>
-                    Vui lòng giữ nguyên nội dung trên để hệ thống tự động kích hoạt VIP trong 10-30 giây.
+                    Vui lòng giữ nguyên nội dung trên và chuyển đúng số tiền{' '}
+                    <strong>{selectedPlan.amountDisplay}</strong> để hệ thống tự động kích hoạt VIP.
                   </span>
                 </div>
               </div>

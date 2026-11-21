@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { supabase } from '@/lib/supabaseClient'
-import PracticeView from '@/app/components/PracticeView'
+import PracticeView, { Vocabulary } from '@/app/components/PracticeView'
 
 export default async function PracticeGeneralPage({
   searchParams,
@@ -19,13 +19,17 @@ export default async function PracticeGeneralPage({
 
   const topicsList = allTopics ?? []
 
-  // Chọn topic: ưu tiên topicId nếu có, ngược lại lấy topic đầu tiên
+  // Chọn topic: ưu tiên topicId nếu có, ngược lại ưu tiên topic miễn phí đầu tiên
   const currentTopic = topicId
-    ? topicsList.find((t) => t.id === topicId) || topicsList[0] || null
-    : topicsList[0] || null
+    ? topicsList.find((t) => t.id === topicId) ||
+      topicsList.find((t) => t.is_free) ||
+      topicsList[0] ||
+      null
+    : topicsList.find((t) => t.is_free) || topicsList[0] || null
 
-  let vocabularies: any[] = []
-  if (currentTopic) {
+  let vocabularies: Vocabulary[] = []
+  // Bảo mật Paywall VIP: Chỉ fetch vocabularies ở Server nếu topic miễn phí (is_free = true)
+  if (currentTopic && currentTopic.is_free) {
     const { data: vocabulariesData } = await supabase
       .from('vocabularies')
       .select('id, word, meaning, description, video_url')
@@ -33,7 +37,7 @@ export default async function PracticeGeneralPage({
       .eq('is_deleted', false)
       .order('created_at', { ascending: true })
 
-    vocabularies = vocabulariesData ?? []
+    vocabularies = (vocabulariesData as Vocabulary[]) ?? []
   }
 
   return (

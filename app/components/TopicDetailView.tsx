@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Hand,
   Check,
-  CheckCircle2,
   Search,
   BookOpen,
   QrCode,
@@ -23,6 +22,7 @@ import {
   Users,
   Smile,
   Activity,
+  Video,
 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
@@ -97,32 +97,33 @@ export default function TopicDetailView({
 }: TopicDetailViewProps) {
   const router = useRouter()
   const [topic] = useState<Topic | null>(initialTopic)
-  const [vocabularies] = useState<Vocabulary[]>(initialVocabularies)
+  const [vocabularies, setVocabularies] = useState<Vocabulary[]>(initialVocabularies)
   const [selectedVocab, setSelectedVocab] = useState<Vocabulary | null>(
     initialVocabularies.length > 0 ? initialVocabularies[0] : null
   )
   const [isLocked, setIsLocked] = useState(false)
-  const [checkingAccess, setCheckingAccess] = useState(false)
+  const [checkingAccess, setCheckingAccess] = useState<boolean>(
+    () => Boolean(initialTopic && !initialTopic.is_free)
+  )
   const [isUserVip, setIsUserVip] = useState(false)
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false)
   const [vocabSearch, setVocabSearch] = useState('')
-  const [learnedIds, setLearnedIds] = useState<Set<string>>(new Set())
-
-  // Video refs
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const iframeRef = useRef<HTMLIFrameElement>(null)
-
-  // Load learned state from localStorage
-  useEffect(() => {
+  const [learnedIds, setLearnedIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set()
     try {
       const stored = localStorage.getItem(`learned-vocab-${topicId}`)
       if (stored) {
-        setLearnedIds(new Set(JSON.parse(stored)))
+        return new Set(JSON.parse(stored))
       }
     } catch {
       // ignore
     }
-  }, [topicId])
+    return new Set()
+  })
+
+  // Video refs
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const iframeRef = useRef<HTMLIFrameElement>(null)
 
   const toggleLearned = (id: string) => {
     setLearnedIds((prev) => {
@@ -160,48 +161,85 @@ export default function TopicDetailView({
     }
   }, [isQuizModalOpen])
 
-  // Kiểm tra quyền VIP và trạng thái người dùng
+  // Kiểm tra quyền VIP và tải từ vựng nếu là chủ đề VIP
   useEffect(() => {
     let isMounted = true
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) {
-        if (isMounted) {
-          setIsUserVip(false)
-          if (initialTopic && !initialTopic.is_free) {
-            setIsLocked(true)
-            setCheckingAccess(false)
-            toast.error('Bạn cần nâng cấp VIP để xem nội dung này')
-            router.replace('/pricing')
+
+    async function checkAccess() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+
+        if (!user) {
+          if (isMounted) {
+            setIsUserVip(false)
+            if (initialTopic && !initialTopic.is_free) {
+              setIsLocked(true)
+              toast.error('Bạn cần nâng cấp VIP để xem nội dung này')
+              router.replace('/pricing')
+            }
           }
+          return
         }
-        return
-      }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('id, is_premium, vip_until, role, email, plan_type')
-        .eq('id', user.id)
-        .maybeSingle()
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('id, is_premium, vip_until, role, email, plan_type')
+          .eq('id', user.id)
+          .maybeSingle()
 
-      if (isMounted) {
+        if (!isMounted) return
+
         const hasAccess = isVipProfile(profile)
         setIsUserVip(hasAccess)
+
         if (initialTopic && !initialTopic.is_free) {
           if (!hasAccess) {
             setIsLocked(true)
             toast.error('Bạn cần nâng cấp VIP để xem nội dung này')
             router.replace('/pricing')
-          } else {
+            return
+          }
+
+          // Đã xác thực VIP hợp lệ -> tải danh sách từ vựng của chủ đề VIP
+          const { data: vipVocabs, error: vocabError } = await supabase
+            .from('vocabularies')
+            .select('*')
+            .eq('topic_id', topicId)
+            .eq('is_deleted', false)
+            .order('created_at', { ascending: true })
+
+          if (vocabError) {
+            throw vocabError
+          }
+
+          if (isMounted) {
+            const list = (vipVocabs as Vocabulary[]) ?? []
+            setVocabularies(list)
+            setSelectedVocab(list.length > 0 ? list[0] : null)
             setIsLocked(false)
           }
+        }
+      } catch (err) {
+        console.error('[TopicDetailView] Lỗi kiểm tra quyền truy cập:', err)
+        if (isMounted && initialTopic && !initialTopic.is_free) {
+          setIsLocked(true)
+          toast.error('Không thể kiểm tra quyền truy cập lúc này. Vui lòng thử lại.')
+        }
+      } finally {
+        if (isMounted) {
           setCheckingAccess(false)
         }
       }
-    })
+    }
+
+    void checkAccess()
+
     return () => {
       isMounted = false
     }
-  }, [initialTopic, router])
+  }, [initialTopic, topicId, router])
 
   // Danh sách 3 chủ đề tiếp theo hiển thị ở cuối trang
   const displayOtherTopics = useMemo(() => {
@@ -332,7 +370,10 @@ export default function TopicDetailView({
     )
   }
 
-  const isMp4 = selectedVocab?.video_url?.toLowerCase().endsWith('.mp4')
+  const rawVideoUrl = selectedVocab?.video_url?.trim() || ''
+  const isSafeMediaUrl = rawVideoUrl.startsWith('/') || /^https?:\/\//i.test(rawVideoUrl)
+  const isMp4 = isSafeMediaUrl && rawVideoUrl.toLowerCase().endsWith('.mp4')
+  const embedVideoUrl = rawVideoUrl && !isMp4 ? getEmbedYoutubeUrl(rawVideoUrl) : ''
   const isSelectedLearned = selectedVocab ? learnedIds.has(selectedVocab.id) : false
 
   return (
@@ -507,22 +548,27 @@ export default function TopicDetailView({
                         <video
                           ref={videoRef}
                           key={selectedVocab.id}
-                          src={selectedVocab.video_url}
+                          src={rawVideoUrl}
                           controls
                           autoPlay
                           playsInline
                           className="absolute inset-0 z-10 w-full h-full object-cover"
                         />
-                      ) : (
+                      ) : embedVideoUrl ? (
                         <iframe
                           ref={iframeRef}
                           key={selectedVocab.id}
-                          src={getEmbedYoutubeUrl(selectedVocab.video_url)}
+                          src={embedVideoUrl}
                           title={selectedVocab.word}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
                           className="absolute inset-0 z-10 w-full h-full border-0"
                         />
+                      ) : (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-white/75 p-6 text-center">
+                          <Video className="w-10 h-10 mb-2 opacity-60" />
+                          <p className="text-sm font-semibold">Chưa có video minh họa cho từ này</p>
+                        </div>
                       )}
                     </div>
                   </div>

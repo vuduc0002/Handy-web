@@ -24,6 +24,32 @@ interface UserAcquisitionChartProps {
   loading?: boolean
 }
 
+function CustomAcquisitionBarTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload: UserDayData }>
+}) {
+  if (active && payload && payload.length) {
+    const item = payload[0].payload
+    return (
+      <div className="bg-gray-900 text-white px-3.5 py-2.5 rounded-lg shadow-xl text-xs border border-gray-800 space-y-1">
+        <p className="text-gray-400 font-semibold border-b border-gray-800 pb-1">
+          {item.displayDate}
+        </p>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-gray-300">Tài khoản mới:</span>
+          <span className="font-mono font-bold text-[#7FAAFF] text-sm">
+            +{item.count} user
+          </span>
+        </div>
+      </div>
+    )
+  }
+  return null
+}
+
 export default function UserAcquisitionChart({
   profiles,
   loading = false,
@@ -81,35 +107,6 @@ export default function UserAcquisitionChart({
   const totalNewUsers7Days = useMemo(() => {
     return chartData.reduce((sum, item) => sum + item.count, 0)
   }, [chartData])
-
-  // Custom Tooltip phong cách Admin Handy
-  const CustomBarTooltip = ({
-    active,
-    payload,
-    label,
-  }: {
-    active?: boolean
-    payload?: any[]
-    label?: string
-  }) => {
-    if (active && payload && payload.length) {
-      const item = payload[0].payload as UserDayData
-      return (
-        <div className="bg-gray-900 text-white px-3.5 py-2.5 rounded-lg shadow-xl text-xs border border-gray-800 space-y-1">
-          <p className="text-gray-400 font-semibold border-b border-gray-800 pb-1">
-            {item.displayDate}
-          </p>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-300">Tài khoản mới:</span>
-            <span className="font-mono font-bold text-[#7FAAFF] text-sm">
-              +{item.count} user
-            </span>
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between h-full">
@@ -172,7 +169,7 @@ export default function UserAcquisitionChart({
                 tick={{ fill: '#6B7280', fontSize: 11 }}
                 allowDecimals={false}
               />
-              <Tooltip content={<CustomBarTooltip />} />
+              <Tooltip content={<CustomAcquisitionBarTooltip />} />
               <Bar
                 dataKey="count"
                 fill="#1E4FA8"

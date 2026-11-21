@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import {
   BookOpen,
-  FolderPlus,
   Plus,
   Edit3,
   Trash2,
@@ -16,7 +15,6 @@ import {
   CheckCircle2,
   X,
   ExternalLink,
-  ShieldAlert,
   Loader2,
   Layers,
   Video,
@@ -102,12 +100,10 @@ export default function AdminPage() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // Helper tính link chi tiết của chủ đề
+  // Helper tính link chi tiết của chủ đề (luôn trỏ về domain thật để in QR sách không bị dính localhost)
   const getTopicUrl = (topicId: string) => {
-    if (typeof window !== 'undefined') {
-      return `${window.location.origin}/topics/${topicId}`
-    }
-    return `https://handy.edu.vn/topics/${topicId}`
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://handy.id.vn').replace(/\/+$/, '')
+    return `${baseUrl}/topics/${topicId}`
   }
 
   // Tải xuống mã QR dưới dạng ảnh PNG để in sách
@@ -165,7 +161,7 @@ export default function AdminPage() {
   }
 
   // Load tất cả topics và vocabularies
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true)
       const [topicsRes, vocabsRes] = await Promise.all([
@@ -181,15 +177,15 @@ export default function AdminPage() {
       setVocabularies(vocabsRes.data ?? [])
 
       // Set default topic_id cho form nếu chưa chọn
-      if (topicList.length > 0 && !newVocab.topic_id) {
-        setNewVocab((prev) => ({ ...prev, topic_id: topicList[0].id }))
+      if (topicList.length > 0) {
+        setNewVocab((prev) => (prev.topic_id ? prev : { ...prev, topic_id: topicList[0].id }))
       }
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi tải dữ liệu.', 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   // Bảo vệ route: Kiểm tra đăng nhập và role === 'ADMIN'
   useEffect(() => {
@@ -233,7 +229,7 @@ export default function AdminPage() {
     return () => {
       isMounted = false
     }
-  }, [router])
+  }, [router, fetchData])
 
   // Map tên topic để hiển thị nhanh
   const topicMap = useMemo(() => {
@@ -760,7 +756,7 @@ export default function AdminPage() {
 
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as any)}
+                  onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'DELETED')}
                   className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-gray-900"
                 >
                   <option value="ALL">Mọi trạng thái</option>

@@ -2,15 +2,12 @@
 
 import React from 'react'
 import {
-  TrendingDown,
-  TrendingUp,
   Target,
   Crown,
   Filter,
   UserCheck,
   ArrowDownRight,
   ArrowUpRight,
-  HelpCircle,
 } from 'lucide-react'
 
 export interface KpiMetric {

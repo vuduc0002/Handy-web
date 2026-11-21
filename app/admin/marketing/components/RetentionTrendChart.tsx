@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useSyncExternalStore } from 'react'
 import {
   ResponsiveContainer,
   LineChart,
@@ -12,14 +12,14 @@ import {
   Legend,
 } from 'recharts'
 import {
-  TrendingUp,
   UserCheck,
   UserPlus,
   Repeat,
   Sparkles,
-  ArrowUpRight,
   ShieldCheck,
 } from 'lucide-react'
+
+const emptySubscribe = () => () => {}
 
 interface MonthlyRetentionData {
   month: string
@@ -29,12 +29,66 @@ interface MonthlyRetentionData {
   retentionRate: number
 }
 
-export default function RetentionTrendChart() {
-  const [mounted, setMounted] = useState(false)
+function CustomLineTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ payload: MonthlyRetentionData }>
+  label?: string
+}) {
+  if (active && payload && payload.length) {
+    const monthData = payload[0].payload
+    return (
+      <div className="bg-gray-900 text-white p-3.5 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[220px]">
+        <p className="font-bold text-[#7FAAFF] border-b border-gray-800 pb-1.5 mb-2">
+          Báo cáo {label}
+        </p>
+        <div className="space-y-1.5 font-mono">
+          <div className="flex items-center justify-between text-[#7FAAFF]">
+            <span className="flex items-center gap-1.5 font-sans">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1E4FA8]" />
+              Khách hàng mới:
+            </span>
+            <span className="font-bold text-sm">
+              {monthData.newUsers.toLocaleString('vi-VN')}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-emerald-400">
+            <span className="flex items-center gap-1.5 font-sans">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
+              Khách quay lại:
+            </span>
+            <span className="font-bold text-sm">
+              {monthData.returningUsers.toLocaleString('vi-VN')}
+            </span>
+          </div>
+          <div className="pt-1.5 border-t border-gray-800 flex justify-between text-gray-300 font-sans">
+            <span>Tổng người học tích cực:</span>
+            <span className="font-mono font-bold text-white">
+              {monthData.totalActive.toLocaleString('vi-VN')}
+            </span>
+          </div>
+          <div className="flex justify-between text-amber-300 font-sans">
+            <span>Tỷ lệ giữ chân (Retention):</span>
+            <span className="font-mono font-bold">
+              {monthData.retentionRate}%
+            </span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  return null
+}
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+export default function RetentionTrendChart() {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
 
   const data: MonthlyRetentionData[] = [
     {
@@ -80,61 +134,6 @@ export default function RetentionTrendChart() {
       retentionRate: 71.5,
     },
   ]
-
-  // Custom Tooltip cho Line Chart
-  const CustomLineTooltip = ({
-    active,
-    payload,
-    label,
-  }: {
-    active?: boolean
-    payload?: any[]
-    label?: string
-  }) => {
-    if (active && payload && payload.length) {
-      const monthData = payload[0].payload as MonthlyRetentionData
-      return (
-        <div className="bg-gray-900 text-white p-3.5 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[220px]">
-          <p className="font-bold text-[#7FAAFF] border-b border-gray-800 pb-1.5 mb-2">
-            Báo cáo {label}
-          </p>
-          <div className="space-y-1.5 font-mono">
-            <div className="flex items-center justify-between text-[#7FAAFF]">
-              <span className="flex items-center gap-1.5 font-sans">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#1E4FA8]" />
-                Khách hàng mới:
-              </span>
-              <span className="font-bold text-sm">
-                {monthData.newUsers.toLocaleString('vi-VN')}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-emerald-400">
-              <span className="flex items-center gap-1.5 font-sans">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
-                Khách quay lại:
-              </span>
-              <span className="font-bold text-sm">
-                {monthData.returningUsers.toLocaleString('vi-VN')}
-              </span>
-            </div>
-            <div className="pt-1.5 border-t border-gray-800 flex justify-between text-gray-300 font-sans">
-              <span>Tổng người học tích cực:</span>
-              <span className="font-mono font-bold text-white">
-                {monthData.totalActive.toLocaleString('vi-VN')}
-              </span>
-            </div>
-            <div className="flex justify-between text-amber-300 font-sans">
-              <span>Tỷ lệ giữ chân (Retention):</span>
-              <span className="font-mono font-bold">
-                {monthData.retentionRate}%
-              </span>
-            </div>
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200/90 p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">

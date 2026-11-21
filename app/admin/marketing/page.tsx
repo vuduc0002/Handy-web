@@ -1,33 +1,85 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { supabase } from '@/lib/supabaseClient'
 import MarketingKpiCards from './components/MarketingKpiCards'
 import ConversionFunnelChart from './components/ConversionFunnelChart'
 import TrafficChannelsChart from './components/TrafficChannelsChart'
 import RetentionTrendChart from './components/RetentionTrendChart'
 import {
-  TrendingUp,
-  Presentation,
-  Download,
-  Share2,
-  Calendar,
   Sparkles,
   Award,
-  Layers,
-  ArrowRight,
   CheckCircle2,
-  BookMarked,
   Printer,
   Maximize2,
+  Loader2,
 } from 'lucide-react'
 
 export default function MarketingReportPage() {
+  const router = useRouter()
+  const [checkingAuth, setCheckingAuth] = useState(true)
+  const [authorized, setAuthorized] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState<'q3' | '6m' | 'all'>('q3')
   const [isSlideMode, setIsSlideMode] = useState(false)
+
+  useEffect(() => {
+    let isMounted = true
+    const verifyAdmin = async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        if (!user) {
+          alert('Bạn không có quyền truy cập trang này')
+          router.push('/')
+          return
+        }
+
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle()
+
+        if (!profile || profile.role !== 'ADMIN') {
+          alert('Bạn không có quyền truy cập trang này')
+          router.push('/')
+          return
+        }
+
+        if (isMounted) {
+          setAuthorized(true)
+        }
+      } catch {
+        router.push('/')
+      } finally {
+        if (isMounted) setCheckingAuth(false)
+      }
+    }
+
+    verifyAdmin()
+    return () => {
+      isMounted = false
+    }
+  }, [router])
 
   const handlePrint = () => {
     window.print()
   }
+
+  if (checkingAuth) {
+    return (
+      <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col items-center justify-center">
+        <Loader2 className="w-8 h-8 text-gray-800 animate-spin mb-3" />
+        <p className="text-gray-500 font-semibold text-xs tracking-wide uppercase">
+          Đang xác thực quyền quản trị...
+        </p>
+      </div>
+    )
+  }
+
+  if (!authorized) return null
 
   return (
     <div className={`min-h-screen bg-gray-50/70 text-gray-900 font-sans pb-16 ${isSlideMode ? 'p-2 sm:p-4' : ''}`}>

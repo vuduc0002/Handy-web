@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
     errorPath: 'error.html',
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
   },

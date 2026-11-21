@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Upload, X, Loader2, Image as ImageIcon, Eye } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
 
@@ -13,7 +13,13 @@ interface ImageDropzoneProps {
   className?: string
 }
 
-const BUCKET_NAME = 'handy-images'
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+])
 
 export default function ImageDropzone({
   wordId,
@@ -23,77 +29,63 @@ export default function ImageDropzone({
   label,
   className = '',
 }: ImageDropzoneProps) {
-  const [imageUrl, setImageUrl] = useState<string | null>(currentUrl ?? null)
+  const [localOverrideUrl, setLocalOverrideUrl] = useState<string | null | undefined>(undefined)
+  const [prevPropUrl, setPrevPropUrl] = useState<string | null>(currentUrl ?? null)
   const [isLoading, setIsLoading] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [showPreviewModal, setShowPreviewModal] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Đồng bộ prop currentUrl khi parent data thay đổi
-  useEffect(() => {
-    setImageUrl(currentUrl ?? null)
-  }, [currentUrl])
+  // Đồng bộ khi prop currentUrl từ parent thay đổi mà không dùng useEffect
+  const normalizedCurrentUrl = currentUrl ?? null
+  if (normalizedCurrentUrl !== prevPropUrl) {
+    setPrevPropUrl(normalizedCurrentUrl)
+    setLocalOverrideUrl(undefined)
+  }
 
-  // Xử lý upload file
+  const imageUrl = localOverrideUrl !== undefined ? localOverrideUrl : normalizedCurrentUrl
+
+  // Xử lý upload file (100% đi qua API Server để kiểm tra Admin JWT & magic bytes)
   const handleUpload = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      alert('Vui lòng chỉ chọn tệp hình ảnh (PNG, JPG, JPEG, WEBP, GIF)')
+    if (file.type && !ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+      alert('Vui lòng chỉ chọn tệp hình ảnh hợp lệ (PNG, JPG, JPEG, WEBP, GIF)')
+      return
+    }
+
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      alert('Kích thước ảnh không hợp lệ hoặc vượt quá 5MB')
       return
     }
 
     setIsLoading(true)
 
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-      const fileName = `word_${wordId}_${imageType}-${Date.now()}.${ext}`
-
-      let finalPublicUrl: string | null = null
-
-      // Cách 1: Thử tải trực tiếp bằng Supabase Client
-      const { error: clientUploadError } = await supabase.storage
-        .from(BUCKET_NAME)
-        .upload(fileName, file, {
-          contentType: file.type || 'image/jpeg',
-          cacheControl: '3600',
-          upsert: true,
-        })
-
-      if (!clientUploadError) {
-        const { data: urlData } = supabase.storage
-          .from(BUCKET_NAME)
-          .getPublicUrl(fileName)
-        finalPublicUrl = urlData.publicUrl
-
-        const updateColumn =
-          imageType === 'illustration' ? 'illustration_url' : 'gesture_image_url'
-
-        const { error: dbError } = await supabase
-          .from('vocabularies')
-          .update({ [updateColumn]: finalPublicUrl })
-          .eq('id', wordId)
-
-        if (dbError) throw dbError
-      } else {
-        // Cách 2: Fallback qua API Server (bypass RLS storage)
-        const formData = new FormData()
-        formData.append('file', file)
-        formData.append('wordId', wordId)
-        formData.append('imageType', imageType)
-        formData.append('fileName', fileName)
-
-        const res = await fetch('/api/admin/vocabularies/image', {
-          method: 'POST',
-          body: formData,
-        })
-
-        const data = await res.json()
-        if (!res.ok) {
-          throw new Error(data.error || 'Lỗi khi tải ảnh lên máy chủ')
-        }
-        finalPublicUrl = data.publicUrl
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
       }
 
-      setImageUrl(finalPublicUrl)
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('wordId', wordId)
+      formData.append('imageType', imageType)
+
+      const res = await fetch('/api/admin/vocabularies/image', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || 'Lỗi khi tải ảnh lên máy chủ')
+      }
+
+      const finalPublicUrl: string | null = data.publicUrl ?? null
+      setLocalOverrideUrl(finalPublicUrl)
       if (onUploadSuccess) {
         onUploadSuccess(finalPublicUrl)
       }
@@ -106,7 +98,7 @@ export default function ImageDropzone({
     }
   }
 
-  // Xử lý xóa ảnh
+  // Xử lý xóa ảnh qua API Server
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!imageUrl || isLoading) return
@@ -120,33 +112,29 @@ export default function ImageDropzone({
     setIsLoading(true)
 
     try {
-      // 1. Lấy đường dẫn file vật lý trên Storage
-      const parts = imageUrl.split(`/${BUCKET_NAME}/`)
-      const filePath = parts.length > 1 ? decodeURIComponent(parts[1]) : null
-
-      if (filePath) {
-        await supabase.storage.from(BUCKET_NAME).remove([filePath])
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
       }
 
-      // 2. Cập nhật DB cột tương ứng = NULL
-      const updateColumn =
-        imageType === 'illustration' ? 'illustration_url' : 'gesture_image_url'
+      const res = await fetch('/api/admin/vocabularies/image', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wordId, imageType, imageUrl }),
+      })
 
-      const { error: dbError } = await supabase
-        .from('vocabularies')
-        .update({ [updateColumn]: null })
-        .eq('id', wordId)
-
-      if (dbError) {
-        // Fallback qua API nếu client bị giới hạn quyền
-        await fetch('/api/admin/vocabularies/image', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ wordId, imageType, imageUrl }),
-        })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.error || 'Lỗi khi xóa ảnh trên máy chủ')
       }
 
-      setImageUrl(null)
+      setLocalOverrideUrl(null)
       if (onUploadSuccess) {
         onUploadSuccess(null)
       }
@@ -215,7 +203,7 @@ export default function ImageDropzone({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={handleFileChange}
           disabled={isLoading}
@@ -224,10 +212,10 @@ export default function ImageDropzone({
         {/* Trạng thái 1: Đang có ảnh (Hiển thị thumbnail) */}
         {imageUrl ? (
           <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 shadow-2xs group/thumb">
-            {/* Ảnh thu nhỏ */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
-              alt={label || imageType || "Ảnh thu nhỏ"}
+              alt={label || imageType || 'Ảnh thu nhỏ'}
               width={72}
               height={72}
               className="w-full h-full object-cover"
@@ -325,6 +313,7 @@ export default function ImageDropzone({
             </div>
 
             <div className="rounded-lg overflow-hidden bg-gray-50 flex items-center justify-center max-h-[70vh]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageUrl}
                 alt="Xem trước ảnh phóng to"

@@ -107,10 +107,10 @@ export default function SupportPage() {
             </span>
             <span className="text-[15px] font-bold text-[#1E1E1E]">Email hỗ trợ</span>
             <a
-              href="mailto:support@handy.vn"
+              href="mailto:support@handy.id.vn"
               className="text-[14px] text-[#4F86C6] hover:text-[#0B6FE0] transition-colors break-words font-medium"
             >
-              support@handy.vn
+              support@handy.id.vn
             </a>
           </div>
 

@@ -1,1 +1,0 @@
-export { default } from '../font-demo/page'

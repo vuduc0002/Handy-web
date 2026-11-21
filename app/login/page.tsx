@@ -6,8 +6,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabaseClient'
 import {
-  Mail,
-  Lock,
   Eye,
   EyeOff,
   Loader2,

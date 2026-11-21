@@ -10,7 +10,6 @@ export default async function TopicDetailPage({
 }) {
   const { id } = await params;
 
-  // Lấy thông tin chủ đề theo id
   let topic: Topic | null = null;
   let vocabularies: Vocabulary[] = [];
   let otherTopics: Topic[] = [];
@@ -25,18 +24,21 @@ export default async function TopicDetailPage({
     if (!error && topicData) {
       topic = topicData;
 
-      // Lấy danh sách vocabularies từ Supabase theo topic_id (chỉ lấy is_deleted = false)
-      const { data: vocabulariesData } = await supabase
-        .from('vocabularies')
-        .select('*')
-        .eq('topic_id', id)
-        .eq('is_deleted', false)
-        .order('created_at', { ascending: true });
+      // Bảo mật Paywall VIP: Chỉ nạp sẵn vocabularies trên Server cho chủ đề Miễn phí (is_free = true).
+      // Với chủ đề VIP, Client Component sẽ xác thực isVipProfile trước khi tải từ vựng,
+      // ngăn chặn rò rỉ video_url trả phí trong HTML/RSC payload.
+      if (topicData.is_free) {
+        const { data: vocabulariesData } = await supabase
+          .from('vocabularies')
+          .select('*')
+          .eq('topic_id', id)
+          .eq('is_deleted', false)
+          .order('created_at', { ascending: true });
 
-      vocabularies = vocabulariesData ?? [];
+        vocabularies = vocabulariesData ?? [];
+      }
     }
 
-    // Lấy danh sách các chủ đề khác cho phần "Chủ đề tiếp theo"
     const { data: otherTopicsData } = await supabase
       .from('topics')
       .select('*')

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, use } from 'react'
+import { useState, useEffect, useMemo, useCallback, use } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
@@ -19,7 +19,6 @@ import {
   X,
   RefreshCw,
   FileSpreadsheet,
-  Layers,
   Crown,
 } from 'lucide-react'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
@@ -91,7 +90,34 @@ export default function AdminTopicDetailPage({
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // 1. Xác thực quyền Admin
+  // 1. Tải thông tin Topic và danh sách từ vựng thuộc Topic (khai báo trước useEffect)
+  const fetchTopicAndVocabs = useCallback(async () => {
+    try {
+      setLoading(true)
+
+      const [topicRes, vocabsRes] = await Promise.all([
+        supabase.from('topics').select('*').eq('id', topicId).maybeSingle(),
+        supabase
+          .from('vocabularies')
+          .select('*')
+          .eq('topic_id', topicId)
+          .order('created_at', { ascending: false }),
+      ])
+
+      if (topicRes.error) throw topicRes.error
+      if (vocabsRes.error) throw vocabsRes.error
+
+      setTopic(topicRes.data)
+      setVocabularies(vocabsRes.data || [])
+    } catch (err: unknown) {
+      console.error('Lỗi khi tải dữ liệu chủ đề:', err)
+      showToast('Lỗi khi tải dữ liệu chủ đề', 'error')
+    } finally {
+      setLoading(false)
+    }
+  }, [topicId])
+
+  // 2. Xác thực quyền Admin
   useEffect(() => {
     let isMounted = true
 
@@ -135,34 +161,7 @@ export default function AdminTopicDetailPage({
     return () => {
       isMounted = false
     }
-  }, [router, topicId])
-
-  // 2. Tải thông tin Topic và danh sách từ vựng thuộc Topic
-  const fetchTopicAndVocabs = async () => {
-    try {
-      setLoading(true)
-
-      const [topicRes, vocabsRes] = await Promise.all([
-        supabase.from('topics').select('*').eq('id', topicId).maybeSingle(),
-        supabase
-          .from('vocabularies')
-          .select('*')
-          .eq('topic_id', topicId)
-          .order('created_at', { ascending: false }),
-      ])
-
-      if (topicRes.error) throw topicRes.error
-      if (vocabsRes.error) throw vocabsRes.error
-
-      setTopic(topicRes.data)
-      setVocabularies(vocabsRes.data || [])
-    } catch (err: unknown) {
-      console.error('Lỗi khi tải dữ liệu chủ đề:', err)
-      showToast('Lỗi khi tải dữ liệu chủ đề', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [router, fetchTopicAndVocabs])
 
   // 3. Cập nhật state ảnh trực tiếp (AJAX)
   const handleImageUpdate = (
@@ -527,7 +526,7 @@ export default function AdminTopicDetailPage({
             <span className="text-gray-500 font-medium">Trạng thái:</span>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
+              onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'DELETED')}
               className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-gray-900"
             >
               <option value="ALL">Tất cả ({vocabularies.length})</option>

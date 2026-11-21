@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X,
@@ -11,8 +11,6 @@ import {
   RotateCw,
   ArrowRight,
   ArrowLeft,
-  Volume2,
-  HelpCircle,
   Video
 } from 'lucide-react'
 import { supabase } from '@/lib/supabaseClient'
@@ -82,23 +80,14 @@ export default function VideoQuizModal({
   const [isFinished, setIsFinished] = useState(false)
   const [loadingQuestions, setLoadingQuestions] = useState(true)
 
-  // Khởi tạo và tạo bộ câu hỏi tự động
-  const generateQuiz = useCallback(async () => {
+  // Hàm dựng danh sách câu hỏi bất đồng bộ
+  const buildQuizQuestions = useCallback(async (): Promise<QuizQuestion[]> => {
     if (!vocabularies || vocabularies.length === 0) {
-      setQuestions([])
-      setLoadingQuestions(false)
-      return
+      return []
     }
 
-    setLoadingQuestions(true)
-    setCurrentIndex(0)
-    setSelectedOptionIndex(null)
-    setScore(0)
-    setIsFinished(false)
-
+    let distractorPool: { id: string; word: string; meaning?: string }[] = []
     try {
-      // Lấy thêm danh sách từ vựng từ Supabase để làm pool đáp án sai phong phú
-      let distractorPool: { id: string; word: string; meaning?: string }[] = []
       const { data: dbVocabs } = await supabase
         .from('vocabularies')
         .select('id, word, meaning')
@@ -110,70 +99,99 @@ export default function VideoQuizModal({
       } else {
         distractorPool = FALLBACK_WORDS
       }
+    } catch {
+      distractorPool = FALLBACK_WORDS
+    }
 
-      // Tạo câu hỏi cho mỗi từ trong chủ đề hiện tại
-      const generatedQuestions: QuizQuestion[] = vocabularies.map((target) => {
-        // Lấy các từ khác làm đáp án sai (loại trừ từ đúng hiện tại theo word & id)
-        const candidates = distractorPool.filter(
-          (item) =>
-            item.id !== target.id &&
-            item.word.trim().toLowerCase() !== target.word.trim().toLowerCase()
-        )
+    const generatedQuestions: QuizQuestion[] = vocabularies.map((target) => {
+      const candidates = distractorPool.filter(
+        (item) =>
+          item.id !== target.id &&
+          item.word.trim().toLowerCase() !== target.word.trim().toLowerCase()
+      )
 
-        const shuffledCandidates = shuffleArray(candidates)
-        const wrongAnswers = shuffledCandidates.slice(0, 3)
+      const shuffledCandidates = shuffleArray(candidates)
+      const wrongAnswers = shuffledCandidates.slice(0, 3)
 
-        // Nếu thiếu đáp án sai, bổ sung từ fallback
-        if (wrongAnswers.length < 3) {
-          const needed = 3 - wrongAnswers.length
-          const additional = FALLBACK_WORDS.filter(
-            (fb) =>
-              fb.word.trim().toLowerCase() !== target.word.trim().toLowerCase() &&
-              !wrongAnswers.some(
-                (w) => w.word.trim().toLowerCase() === fb.word.trim().toLowerCase()
-              )
-          ).slice(0, needed)
-          wrongAnswers.push(...additional)
-        }
+      if (wrongAnswers.length < 3) {
+        const needed = 3 - wrongAnswers.length
+        const additional = FALLBACK_WORDS.filter(
+          (fb) =>
+            fb.word.trim().toLowerCase() !== target.word.trim().toLowerCase() &&
+            !wrongAnswers.some(
+              (w) => w.word.trim().toLowerCase() === fb.word.trim().toLowerCase()
+            )
+        ).slice(0, needed)
+        wrongAnswers.push(...additional)
+      }
 
-        // Tạo 4 phương án lựa chọn
-        const correctOpt: QuizOption = {
-          id: target.id,
-          word: target.word,
-          meaning: target.meaning,
-          isCorrect: true,
-        }
+      const correctOpt: QuizOption = {
+        id: target.id,
+        word: target.word,
+        meaning: target.meaning,
+        isCorrect: true,
+      }
 
-        const wrongOpts: QuizOption[] = wrongAnswers.map((w) => ({
-          id: w.id,
-          word: w.word,
-          meaning: w.meaning,
-          isCorrect: false,
-        }))
+      const wrongOpts: QuizOption[] = wrongAnswers.map((w) => ({
+        id: w.id,
+        word: w.word,
+        meaning: w.meaning,
+        isCorrect: false,
+      }))
 
-        const shuffledOptions = shuffleArray([correctOpt, ...wrongOpts])
+      const shuffledOptions = shuffleArray([correctOpt, ...wrongOpts])
 
-        return {
-          id: target.id,
-          targetWord: target,
-          options: shuffledOptions,
-        }
-      })
+      return {
+        id: target.id,
+        targetWord: target,
+        options: shuffledOptions,
+      }
+    })
 
-      // Trộn ngẫu nhiên thứ tự các câu hỏi trong đề
-      setQuestions(shuffleArray(generatedQuestions))
+    return shuffleArray(generatedQuestions)
+  }, [vocabularies])
+
+  // Làm mới bài kiểm tra khi bấm nút Làm lại
+  const generateQuiz = useCallback(async () => {
+    setLoadingQuestions(true)
+    setCurrentIndex(0)
+    setSelectedOptionIndex(null)
+    setScore(0)
+    setIsFinished(false)
+    try {
+      const built = await buildQuizQuestions()
+      setQuestions(built)
     } catch (err) {
       console.error('Error generating video quiz:', err)
     } finally {
       setLoadingQuestions(false)
     }
-  }, [vocabularies])
+  }, [buildQuizQuestions])
 
+  // Khởi tạo câu hỏi khi mở Modal (cập nhật state trong callback bất đồng bộ để tránh cascading render)
   useEffect(() => {
-    if (isOpen) {
-      generateQuiz()
+    if (!isOpen) return
+    let isMounted = true
+
+    buildQuizQuestions()
+      .then((built) => {
+        if (!isMounted) return
+        setQuestions(built)
+        setCurrentIndex(0)
+        setSelectedOptionIndex(null)
+        setScore(0)
+        setIsFinished(false)
+        setLoadingQuestions(false)
+      })
+      .catch((err) => {
+        console.error('Error generating video quiz:', err)
+        if (isMounted) setLoadingQuestions(false)
+      })
+
+    return () => {
+      isMounted = false
     }
-  }, [isOpen, generateQuiz])
+  }, [isOpen, buildQuizQuestions])
 
   // Ngăn cuộn trang body khi modal mở
   useEffect(() => {
@@ -221,7 +239,12 @@ export default function VideoQuizModal({
     generateQuiz()
   }
 
-  const isMp4 = currentQuestion?.targetWord.video_url?.toLowerCase().endsWith('.mp4')
+  const rawQuestionVideoUrl = currentQuestion?.targetWord.video_url?.trim() || ''
+  const isSafeMediaUrl =
+    rawQuestionVideoUrl.startsWith('/') || /^https?:\/\//i.test(rawQuestionVideoUrl)
+  const isMp4 = isSafeMediaUrl && rawQuestionVideoUrl.toLowerCase().endsWith('.mp4')
+  const embedQuestionUrl =
+    rawQuestionVideoUrl && !isMp4 ? getEmbedYoutubeUrl(rawQuestionVideoUrl) : ''
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md overflow-y-auto animate-fade-in">
@@ -375,28 +398,26 @@ export default function VideoQuizModal({
                 className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-lg border-2 border-amber-300 flex items-center justify-center shrink-0"
                 style={{ aspectRatio: '16/9' }}
               >
-                {currentQuestion.targetWord.video_url ? (
-                  isMp4 ? (
-                    <video
-                      key={currentQuestion.targetWord.id}
-                      src={currentQuestion.targetWord.video_url}
-                      controls
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      className="absolute inset-0 z-10 w-full h-full object-cover"
-                    />
-                  ) : (
-                    <iframe
-                      key={currentQuestion.targetWord.id}
-                      src={getEmbedYoutubeUrl(currentQuestion.targetWord.video_url)}
-                      title="Video câu hỏi kiểm tra thủ ngữ"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      className="absolute inset-0 z-10 w-full h-full border-0"
-                    />
-                  )
+                {isMp4 ? (
+                  <video
+                    key={currentQuestion.targetWord.id}
+                    src={rawQuestionVideoUrl}
+                    controls
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="absolute inset-0 z-10 w-full h-full object-cover"
+                  />
+                ) : embedQuestionUrl ? (
+                  <iframe
+                    key={currentQuestion.targetWord.id}
+                    src={embedQuestionUrl}
+                    title="Video câu hỏi kiểm tra thủ ngữ"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="absolute inset-0 z-10 w-full h-full border-0"
+                  />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-gray-400 text-xs p-4 text-center">
                     <Video className="w-8 h-8 mb-2 opacity-50" />

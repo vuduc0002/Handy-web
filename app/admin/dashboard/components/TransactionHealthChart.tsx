@@ -30,12 +30,58 @@ interface TransactionHealthChartProps {
   loading?: boolean
 }
 
+interface PieTooltipEntry {
+  name?: string
+  value?: number
+  payload?: {
+    color?: string
+    value?: number
+  }
+}
+
+function CustomHealthPieTooltip({
+  active,
+  payload,
+  totalCount,
+}: {
+  active?: boolean
+  payload?: PieTooltipEntry[]
+  totalCount: number
+}) {
+  if (active && payload && payload.length) {
+    const entry = payload[0]
+    const val = Number(entry.value ?? 0)
+    const percent =
+      totalCount > 0 ? ((val / totalCount) * 100).toFixed(1) : '0'
+    return (
+      <div className="bg-gray-900 text-white px-3.5 py-2 rounded-lg shadow-xl text-xs border border-gray-800 space-y-1">
+        <div className="flex items-center gap-1.5 font-bold">
+          <span
+            className="w-2.5 h-2.5 rounded-full"
+            style={{ backgroundColor: entry.payload?.color }}
+          />
+          <span>{entry.name}</span>
+        </div>
+        <div className="flex justify-between gap-4 font-mono text-gray-300">
+          <span>Số đơn:</span>
+          <span className="font-bold text-white">{val} đơn</span>
+        </div>
+        <div className="flex justify-between gap-4 font-mono text-gray-300">
+          <span>Tỷ trọng:</span>
+          <span className="font-bold text-amber-400">{percent}%</span>
+        </div>
+      </div>
+    )
+  }
+  return null
+}
+
 export default function TransactionHealthChart({
   transactions,
   loading = false,
 }: TransactionHealthChartProps) {
   // Phân tích trạng thái đơn hàng & tính tỷ lệ rớt đơn
-  const { chartData, dropOffRate, totalCount, pendingCount, successCount, cancelledCount } =
+  const { chartData, dropOffRate, totalCount, pendingCount } =
     useMemo(() => {
       let success = 0
       let pending = 0
@@ -86,45 +132,8 @@ export default function TransactionHealthChart({
         dropOffRate: rate,
         totalCount: total,
         pendingCount: pending,
-        successCount: success,
-        cancelledCount: cancelled,
       }
     }, [transactions])
-
-  // Custom Tooltip cho Donut Chart
-  const CustomPieTooltip = ({
-    active,
-    payload,
-  }: {
-    active?: boolean
-    payload?: any[]
-  }) => {
-    if (active && payload && payload.length) {
-      const entry = payload[0]
-      const percent =
-        totalCount > 0 ? ((entry.value / totalCount) * 100).toFixed(1) : '0'
-      return (
-        <div className="bg-gray-900 text-white px-3.5 py-2 rounded-lg shadow-xl text-xs border border-gray-800 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold">
-            <span
-              className="w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: entry.payload.color }}
-            />
-            <span>{entry.name}</span>
-          </div>
-          <div className="flex justify-between gap-4 font-mono text-gray-300">
-            <span>Số đơn:</span>
-            <span className="font-bold text-white">{entry.value} đơn</span>
-          </div>
-          <div className="flex justify-between gap-4 font-mono text-gray-300">
-            <span>Tỷ trọng:</span>
-            <span className="font-bold text-amber-400">{percent}%</span>
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between h-full">
@@ -187,13 +196,13 @@ export default function TransactionHealthChart({
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip content={<CustomPieTooltip />} />
+                <Tooltip content={<CustomHealthPieTooltip totalCount={totalCount} />} />
                 <Legend
                   verticalAlign="bottom"
                   height={44}
                   iconType="circle"
                   iconSize={8}
-                  formatter={(val, entry: any) => {
+                  formatter={(val, entry: { payload?: { value?: number } }) => {
                     const count = entry?.payload?.value || 0
                     const pct = totalCount > 0 ? Math.round((count / totalCount) * 100) : 0
                     return (

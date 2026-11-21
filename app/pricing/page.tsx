@@ -2,82 +2,13 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { PLANS } from '@/lib/plans'
 import {
   Crown,
   Check,
   ChevronRight,
   QrCode,
-  Sparkles,
-  ShieldCheck,
-  HelpCircle,
 } from 'lucide-react'
-
-interface PricingPlan {
-  id: string
-  name: string
-  price: string
-  per: string
-  tag?: string
-  popular?: boolean
-  features: string[]
-}
-
-const PLANS: PricingPlan[] = [
-  {
-    id: '3m',
-    name: 'Gói 3 tháng',
-    price: '199.000đ',
-    per: '3 tháng',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-    ],
-  },
-  {
-    id: '6m',
-    name: 'Gói 6 tháng',
-    price: '349.000đ',
-    per: '6 tháng',
-    tag: 'Tiết kiệm 49.000đ',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-    ],
-  },
-  {
-    id: '1y',
-    name: 'Gói 1 năm',
-    price: '599.000đ',
-    per: '1 năm',
-    tag: 'Tiết kiệm 79.000đ',
-    popular: true,
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-      'Nội dung mới sớm nhất',
-    ],
-  },
-  {
-    id: 'lifetime',
-    name: 'Gói vĩnh viễn',
-    price: '999.000đ',
-    per: 'Trọn đời',
-    tag: 'Không cần gia hạn',
-    features: [
-      'Mở khóa toàn bộ chủ đề',
-      'Luyện tập không giới hạn',
-      'Truy cập video HD',
-      'Ưu tiên hỗ trợ',
-      'Nội dung mới sớm nhất',
-      'Cập nhật vĩnh viễn',
-    ],
-  },
-]
 
 const FAQS = [
   {
@@ -177,7 +108,7 @@ export default function PricingPage() {
                 }`}
               >
                 {/* Popular Badge */}
-                {plan.popular && (
+                {plan.highlight && (
                   <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-1 rounded-full bg-gradient-to-r from-[#F0436A] to-[#F7A21B] text-white text-xs font-bold shadow-[0_6px_14px_rgba(240,67,106,0.3)]">
                     Phổ biến nhất
                   </span>
@@ -185,10 +116,10 @@ export default function PricingPage() {
 
                 {/* Plan Header */}
                 <div className="flex flex-col gap-1.5 min-h-[56px]">
-                  <span className="text-lg font-bold text-[#1E1E1E]">{plan.name}</span>
-                  {plan.tag && (
+                  <span className="text-lg font-bold text-[#1E1E1E]">{plan.label}</span>
+                  {plan.savings && (
                     <span className="inline-block text-xs font-semibold px-2.5 py-1 rounded-full bg-[#E3F7EE] text-[#0C8558] w-fit">
-                      {plan.tag}
+                      {plan.savings}
                     </span>
                   )}
                 </div>
@@ -196,9 +127,9 @@ export default function PricingPage() {
                 {/* Price */}
                 <div className="flex items-baseline gap-1.5 flex-wrap">
                   <span className="text-3xl font-extrabold text-[#1A8CFF] tracking-tight">
-                    {plan.price}
+                    {plan.priceDisplay}
                   </span>
-                  <span className="text-sm text-[#6B6B6B] font-medium">/ {plan.per}</span>
+                  <span className="text-sm text-[#6B6B6B] font-medium">/ {plan.duration}</span>
                 </div>
 
                 {/* Features List */}
@@ -250,7 +181,7 @@ export default function PricingPage() {
           className="inline-flex items-center justify-center gap-3 w-full sm:w-auto min-w-[340px] px-8 py-4 rounded-full text-white text-base md:text-lg font-bold bg-gradient-to-r from-[#0050B3] to-[#1A8CFF] hover:from-[#003F8A] hover:to-[#0B6FE0] shadow-[0_16px_34px_rgba(26,140,255,0.32)] hover:shadow-[0_20px_40px_rgba(26,140,255,0.45)] transition-all duration-300 hover:scale-[1.02] active:scale-95"
         >
           <QrCode className="w-5 h-5" />
-          <span>Tiến hành thanh toán – {selectedPlan.price}</span>
+          <span>Tiến hành thanh toán – {selectedPlan.priceDisplay}</span>
         </Link>
       </section>
 

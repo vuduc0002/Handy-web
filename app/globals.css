@@ -19,22 +19,6 @@
   --font-be-vietnam: var(--font-be-vietnam), sans-serif;
 }
 
-@font-face {
-  font-family: 'Google Sans';
-  src: url('/fonts/GoogleSans-VariableFont_GRAD_opsz_wght.ttf') format('truetype');
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Google Sans';
-  src: url('/fonts/GoogleSans-Italic-VariableFont_GRAD_opsz_wght.ttf') format('truetype');
-  font-weight: 400 700;
-  font-style: italic;
-  font-display: swap;
-}
-
 body {
   min-height: 100vh;
   margin: 0;

@@ -1,13 +1,12 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useSyncExternalStore } from 'react'
 import {
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   Tooltip,
-  Legend,
 } from 'recharts'
 import {
   PieChart as PieChartIcon,
@@ -15,9 +14,10 @@ import {
   Share2,
   Users2,
   Megaphone,
-  CheckCircle,
   TrendingUp,
 } from 'lucide-react'
+
+const emptySubscribe = () => () => {}
 
 interface ChannelData {
   name: string
@@ -31,12 +31,52 @@ interface ChannelData {
   quality: string
 }
 
-export default function TrafficChannelsChart() {
-  const [mounted, setMounted] = useState(false)
+function CustomTrafficPieTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload: ChannelData }>
+}) {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload
+    return (
+      <div className="bg-gray-900 text-white p-3 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[200px]">
+        <div className="flex items-center gap-2 pb-1.5 mb-1.5 border-b border-gray-800">
+          <span
+            className="w-2.5 h-2.5 rounded-full"
+            style={{ backgroundColor: data.color }}
+          />
+          <span className="font-bold text-gray-200">{data.name}</span>
+        </div>
+        <div className="space-y-1 font-mono">
+          <div className="flex justify-between">
+            <span className="text-gray-400">Tỷ trọng:</span>
+            <span className="font-bold text-amber-400">{data.percentage}%</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">Lưu lượng:</span>
+            <span className="font-bold text-white">
+              {data.users.toLocaleString('vi-VN')} lượt
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-400">Chi phí CAC:</span>
+            <span className="font-bold text-emerald-400">{data.cac}</span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  return null
+}
 
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+export default function TrafficChannelsChart() {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
 
   const channels: ChannelData[] = [
     {
@@ -85,49 +125,6 @@ export default function TrafficChannelsChart() {
     },
   ]
 
-  const totalUsers = 10000
-
-  // Custom Tooltip cho Donut Chart
-  const CustomPieTooltip = ({
-    active,
-    payload,
-  }: {
-    active?: boolean
-    payload?: any[]
-  }) => {
-    if (active && payload && payload.length) {
-      const data = payload[0].payload as ChannelData
-      return (
-        <div className="bg-gray-900 text-white p-3 rounded-xl shadow-xl border border-gray-800 text-xs min-w-[200px]">
-          <div className="flex items-center gap-2 pb-1.5 mb-1.5 border-b border-gray-800">
-            <span
-              className="w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: data.color }}
-            />
-            <span className="font-bold text-gray-200">{data.name}</span>
-          </div>
-          <div className="space-y-1 font-mono">
-            <div className="flex justify-between">
-              <span className="text-gray-400">Tỷ trọng:</span>
-              <span className="font-bold text-amber-400">{data.percentage}%</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">Lưu lượng:</span>
-              <span className="font-bold text-white">
-                {data.users.toLocaleString('vi-VN')} lượt
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">Chi phí CAC:</span>
-              <span className="font-bold text-emerald-400">{data.cac}</span>
-            </div>
-          </div>
-        </div>
-      )
-    }
-    return null
-  }
-
   return (
     <div className="bg-white rounded-xl border border-gray-200/90 p-5 sm:p-6 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
       {/* Header */}
@@ -175,7 +172,7 @@ export default function TrafficChannelsChart() {
                       <Cell key={`cell-${index}`} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
                     ))}
                   </Pie>
-                  <Tooltip content={<CustomPieTooltip />} />
+                  <Tooltip content={<CustomTrafficPieTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
 

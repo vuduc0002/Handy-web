@@ -5,21 +5,20 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { logoutUser } from '@/lib/authUtils'
+import { isVipProfile } from '@/lib/types'
+import type { User as SupabaseAuthUser } from '@supabase/supabase-js'
 import {
   User,
   Crown,
   Calendar,
   Mail,
   ShieldCheck,
-  Sparkles,
   ArrowRight,
   LogOut,
   Loader2,
   BookOpen,
   CreditCard,
-  CheckCircle2,
   Lock,
-  Layers,
   ChevronRight,
   Check,
 } from 'lucide-react'
@@ -43,7 +42,7 @@ interface TopicItem {
 export default function ProfilePage() {
   const router = useRouter()
   const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [authUser, setAuthUser] = useState<any>(null)
+  const [authUser, setAuthUser] = useState<SupabaseAuthUser | null>(null)
   const [topics, setTopics] = useState<TopicItem[]>([])
   const [loading, setLoading] = useState(true)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
@@ -134,31 +133,27 @@ export default function ProfilePage() {
     ? formatDateVN(authUser.created_at)
     : 'Chưa cập nhật'
 
-  // Kiểm tra trạng thái VIP còn hiệu lực
-  const isVip = (() => {
-    if (profile?.role === 'ADMIN') return true
-    return Boolean(
-      profile?.is_premium &&
-        (!profile?.vip_until || new Date(profile.vip_until) > new Date())
-    )
-  })()
+  // Kiểm tra trạng thái VIP còn hiệu lực (tách biệt quyền ADMIN và quyền VIP)
+  const isVip = isVipProfile(profile)
 
   const PLAN_LABELS: Record<string, string> = {
     '3m': 'Gói VIP 3 Tháng',
     '6m': 'Gói VIP 6 Tháng',
     '1y': 'Gói VIP 1 Năm',
     'lifetime': 'Gói VIP Trọn Đời',
+    'custom': 'Gói VIP Tùy Chỉnh',
   }
+
+  const isLifetime = Boolean(isVip && !profile?.vip_until)
 
   const planName = (() => {
     if (!isVip) return 'Gói Miễn Phí'
     if (profile?.plan_type && PLAN_LABELS[profile.plan_type]) {
       return PLAN_LABELS[profile.plan_type]
     }
-    return 'Gói VIP Trọn Đời'
+    return isLifetime ? 'Gói VIP Trọn Đời' : 'Gói VIP'
   })()
 
-  const isLifetime = profile?.plan_type === 'lifetime' || (!profile?.vip_until && isVip)
   const expiryDateFormatted = profile?.vip_until ? formatDateVN(profile.vip_until) : null
 
   const userDisplayName =

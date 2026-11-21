@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import {
@@ -10,14 +10,10 @@ import {
   ChevronRight,
   Loader2,
   RefreshCw,
-  CheckCircle2,
-  Clock,
   X,
   Crown,
-  UserCog,
   Check,
   ShieldCheck,
-  Calendar,
 } from 'lucide-react'
 
 interface Profile {
@@ -61,7 +57,51 @@ export default function AdminUsersPage() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // 1. Verify ADMIN role
+  // Helper: Lấy JWT token của session hiện tại
+  const getAuthToken = useCallback(async (): Promise<string | null> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    return session?.access_token ?? null
+  }, [])
+
+  // 1. Fetch profiles from Server-side Admin API (khai báo trước useEffect)
+  const fetchUsers = useCallback(async () => {
+    try {
+      setLoading(true)
+      const token = await getAuthToken()
+      if (!token) {
+        alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
+        router.push('/')
+        return
+      }
+
+      const res = await fetch('/api/admin/dashboard', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+
+      if (res.ok) {
+        const json = await res.json()
+        setProfiles(json.profiles || [])
+        return
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        alert('Phiên quản trị đã hết hạn hoặc không có quyền Admin.')
+        router.push('/')
+        return
+      }
+
+      console.error('Lỗi khi tải danh sách người dùng:', res.status)
+    } catch (err) {
+      console.error('Lỗi khi tải danh sách người dùng:', err)
+    } finally {
+      setLoading(false)
+    }
+  }, [getAuthToken, router])
+
+  // 2. Verify ADMIN role
   useEffect(() => {
     let isMounted = true
 
@@ -105,51 +145,7 @@ export default function AdminUsersPage() {
     return () => {
       isMounted = false
     }
-  }, [router])
-
-  // Helper: Lấy JWT token của session hiện tại
-  const getAuthToken = async (): Promise<string | null> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-    return session?.access_token ?? null
-  }
-
-  // 2. Fetch profiles from Server-side Admin API
-  const fetchUsers = async () => {
-    try {
-      setLoading(true)
-      const token = await getAuthToken()
-      if (!token) {
-        alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.')
-        router.push('/')
-        return
-      }
-
-      const res = await fetch('/api/admin/dashboard', {
-        cache: 'no-store',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-
-      if (res.ok) {
-        const json = await res.json()
-        setProfiles(json.profiles || [])
-        return
-      }
-
-      if (res.status === 401 || res.status === 403) {
-        alert('Phiên quản trị đã hết hạn hoặc không có quyền Admin.')
-        router.push('/')
-        return
-      }
-
-      console.error('Lỗi khi tải danh sách người dùng:', res.status)
-    } catch (err) {
-      console.error('Lỗi khi tải danh sách người dùng:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [router, fetchUsers])
 
   // Helper kiểm tra VIP còn hạn
   const isVipUser = (p: Profile) =>
@@ -172,15 +168,12 @@ export default function AdminUsersPage() {
     })
   }, [profiles, userSearchTerm, userFilterStatus])
 
-  useEffect(() => {
-    setCurrentUserPage(1)
-  }, [userSearchTerm, userFilterStatus])
-
   const totalUserPages = Math.ceil(filteredProfiles.length / usersPerPage) || 1
+  const safeCurrentUserPage = Math.min(currentUserPage, totalUserPages)
   const paginatedProfiles = useMemo(() => {
-    const start = (currentUserPage - 1) * usersPerPage
+    const start = (safeCurrentUserPage - 1) * usersPerPage
     return filteredProfiles.slice(start, start + usersPerPage)
-  }, [filteredProfiles, currentUserPage])
+  }, [filteredProfiles, safeCurrentUserPage])
 
   // Summary counts
   const vipCount = useMemo(() => profiles.filter(isVipUser).length, [profiles])
@@ -496,13 +489,19 @@ export default function AdminUsersPage() {
             <input
               type="text"
               value={userSearchTerm}
-              onChange={(e) => setUserSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setUserSearchTerm(e.target.value)
+                setCurrentUserPage(1)
+              }}
               placeholder="Tìm user theo Email hoặc User ID..."
               className="w-full pl-10 pr-4 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 placeholder-gray-400 font-medium"
             />
             {userSearchTerm && (
               <button
-                onClick={() => setUserSearchTerm('')}
+                onClick={() => {
+                  setUserSearchTerm('')
+                  setCurrentUserPage(1)
+                }}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
                 <X className="w-3.5 h-3.5" />
@@ -514,7 +513,10 @@ export default function AdminUsersPage() {
             <span className="text-xs font-semibold text-gray-500">Lọc theo:</span>
             <select
               value={userFilterStatus}
-              onChange={(e) => setUserFilterStatus(e.target.value as any)}
+              onChange={(e) => {
+                setUserFilterStatus(e.target.value as 'ALL' | 'VIP' | 'REGULAR')
+                setCurrentUserPage(1)
+              }}
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700 focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 cursor-pointer shadow-xs"
             >
               <option value="ALL">Tất cả tài khoản</option>
@@ -670,17 +672,17 @@ export default function AdminUsersPage() {
           {!loading && filteredProfiles.length > 0 && (
             <div className="px-4 py-3 border-t border-gray-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500 font-medium">
               <div>
-                Đang xem <span className="font-semibold text-gray-900">{(currentUserPage - 1) * usersPerPage + 1}</span> -{' '}
+                Đang xem <span className="font-semibold text-gray-900">{(safeCurrentUserPage - 1) * usersPerPage + 1}</span> -{' '}
                 <span className="font-semibold text-gray-900">
-                  {Math.min(currentUserPage * usersPerPage, filteredProfiles.length)}
+                  {Math.min(safeCurrentUserPage * usersPerPage, filteredProfiles.length)}
                 </span>{' '}
                 trên <span className="font-semibold text-gray-900">{filteredProfiles.length}</span> người dùng
               </div>
 
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => setCurrentUserPage((p) => Math.max(1, p - 1))}
-                  disabled={currentUserPage === 1}
+                  onClick={() => setCurrentUserPage(Math.max(1, safeCurrentUserPage - 1))}
+                  disabled={safeCurrentUserPage <= 1}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -688,12 +690,12 @@ export default function AdminUsersPage() {
                 </button>
 
                 <span className="px-2.5 py-1 text-gray-700 font-semibold font-mono">
-                  {currentUserPage} / {totalUserPages}
+                  {safeCurrentUserPage} / {totalUserPages}
                 </span>
 
                 <button
-                  onClick={() => setCurrentUserPage((p) => Math.min(totalUserPages, p + 1))}
-                  disabled={currentUserPage === totalUserPages}
+                  onClick={() => setCurrentUserPage(Math.min(totalUserPages, safeCurrentUserPage + 1))}
+                  disabled={safeCurrentUserPage >= totalUserPages}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <span>Sau</span>

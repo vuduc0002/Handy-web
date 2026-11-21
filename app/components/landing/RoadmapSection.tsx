@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import { supabase } from '@/lib/supabaseClient'
+import { isVipProfile } from '@/lib/types'
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,7 +14,8 @@ import {
   Smile,
   Sun,
   Package,
-  BookOpen
+  BookOpen,
+  Sparkles,
 } from 'lucide-react'
 
 export interface RoadmapTopic {
@@ -82,7 +85,49 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
-  const [activeDot, setActiveDot] = useState(0)
+  const [isVip, setIsVip] = useState(false)
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function checkVipStatus() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+
+        if (!user) {
+          if (isMounted) setIsVip(false)
+          return
+        }
+
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('id, role, is_premium, vip_until, plan_type')
+          .eq('id', user.id)
+          .maybeSingle()
+
+        if (isMounted) {
+          setIsVip(isVipProfile(profileData))
+        }
+      } catch {
+        // Silent fail
+      }
+    }
+
+    void checkVipStatus()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      void checkVipStatus()
+    })
+
+    return () => {
+      isMounted = false
+      subscription.unsubscribe()
+    }
+  }, [])
 
   // Use provided topics or fallback to high-fidelity defaults
   const topicsList = initialTopics && initialTopics.length > 0
@@ -105,27 +150,19 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
     (t) => activeTab === 'all' || t.group === activeTab
   )
 
-  const checkScroll = () => {
+  useEffect(() => {
     const el = scrollContainerRef.current
     if (!el) return
-    setCanScrollLeft(el.scrollLeft > 10)
-    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 10)
-    const cardWidth = 300
-    const dotIndex = Math.min(
-      Math.round(el.scrollLeft / cardWidth),
-      Math.max(0, filteredTopics.length - 1)
-    )
-    setActiveDot(dotIndex)
-  }
 
-  useEffect(() => {
-    checkScroll()
-    const el = scrollContainerRef.current
-    if (el) {
-      el.addEventListener('scroll', checkScroll, { passive: true })
-      return () => el.removeEventListener('scroll', checkScroll)
+    const checkScroll = () => {
+      setCanScrollLeft(el.scrollLeft > 10)
+      setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 10)
     }
-  }, [filteredTopics])
+
+    checkScroll()
+    el.addEventListener('scroll', checkScroll, { passive: true })
+    return () => el.removeEventListener('scroll', checkScroll)
+  }, [activeTab, initialTopics])
 
   const scrollBy = (offset: number) => {
     if (scrollContainerRef.current) {
@@ -237,7 +274,10 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
             className="flex gap-6 overflow-x-auto snap-x snap-mandatory py-4 px-1 no-scrollbar"
             style={{ scrollBehavior: 'smooth' }}
           >
-            {filteredTopics.map((topic, i) => (
+            {filteredTopics.map((topic, i) => {
+              const isTopicLocked = !topic.is_free && !isVip
+
+              return (
               <article
                 key={topic.id || i}
                 className="min-w-[280px] max-w-[320px] sm:min-w-[300px] flex-1 shrink-0 snap-start flex flex-col justify-between p-6 bg-white border border-[#ECEEF3] rounded-3xl shadow-sm hover:shadow-[0_16px_32px_rgba(26,140,255,0.16)] hover:-translate-y-1.5 transition-all duration-300"
@@ -254,6 +294,11 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
                     {topic.is_free ? (
                       <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#E3F7EE] text-[#0C8558]">
                         Miễn phí
+                      </span>
+                    ) : !isTopicLocked ? (
+                      <span className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#E3F7EE] text-[#0C8558]">
+                        <Sparkles className="w-3 h-3 stroke-[2.2]" />
+                        <span>Đã mở</span>
                       </span>
                     ) : (
                       <span className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#F3F4F7] text-[#6B6B6B]">
@@ -276,7 +321,7 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
 
                 {/* Bottom CTA Button */}
                 <div className="pt-6">
-                  {topic.is_free ? (
+                  {!isTopicLocked ? (
                     <Link
                       href={topic.id ? `/topics/${topic.id}` : '/topics'}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EAF4FF] text-[#1A8CFF] hover:bg-[#1A8CFF] hover:text-white text-sm font-semibold shadow-sm hover:shadow-[0_8px_18px_rgba(26,140,255,0.3)] transition-all"
@@ -295,7 +340,8 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
                   )}
                 </div>
               </article>
-            ))}
+              )
+            })}
           </div>
         </div>
 
