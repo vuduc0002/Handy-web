@@ -10,8 +10,8 @@ export default function HighlightsSection() {
       icon: <BookOpen className="w-6 h-6 stroke-[2]" />,
       bg: 'bg-[#FFF4F2]',
       border: 'border-[#F9C9C1]',
-      text: 'text-[#E8503A]',
-      iconColor: 'text-[#E8503A]',
+      text: 'text-[#C0321E]',
+      iconColor: 'text-[#C0321E]',
       shadow: 'hover:shadow-[0_18px_38px_rgba(232,80,58,0.24)] shadow-[0_12px_28px_rgba(232,80,58,0.12)]',
     },
     {
@@ -20,8 +20,8 @@ export default function HighlightsSection() {
       icon: <Layers className="w-6 h-6 stroke-[2]" />,
       bg: 'bg-[#FFFBEA]',
       border: 'border-[#F6E2A0]',
-      text: 'text-[#D99A00]',
-      iconColor: 'text-[#D99A00]',
+      text: 'text-[#946300]',
+      iconColor: 'text-[#946300]',
       shadow: 'hover:shadow-[0_18px_38px_rgba(217,154,0,0.24)] shadow-[0_12px_28px_rgba(217,154,0,0.12)]',
     },
     {
@@ -30,8 +30,8 @@ export default function HighlightsSection() {
       icon: <Video className="w-6 h-6 stroke-[2]" />,
       bg: 'bg-[#F0FBF6]',
       border: 'border-[#B9E6D3]',
-      text: 'text-[#17A673]',
-      iconColor: 'text-[#17A673]',
+      text: 'text-[#0D7A52]',
+      iconColor: 'text-[#0D7A52]',
       shadow: 'hover:shadow-[0_18px_38px_rgba(23,166,115,0.24)] shadow-[0_12px_28px_rgba(23,166,115,0.12)]',
     },
     {
@@ -40,8 +40,8 @@ export default function HighlightsSection() {
       icon: <Search className="w-6 h-6 stroke-[2]" />,
       bg: 'bg-[#F7F3FC]',
       border: 'border-[#D9CCEE]',
-      text: 'text-[#7B5BB5]',
-      iconColor: 'text-[#7B5BB5]',
+      text: 'text-[#614299]',
+      iconColor: 'text-[#614299]',
       shadow: 'hover:shadow-[0_18px_38px_rgba(123,91,181,0.24)] shadow-[0_12px_28px_rgba(123,91,181,0.12)]',
     },
   ]
@@ -61,7 +61,7 @@ export default function HighlightsSection() {
                 {item.icon}
               </div>
               <div className="flex flex-col gap-1 min-w-0">
-                <span className={`text-lg font-bold ${item.text} leading-snug truncate`}>
+                <span className={`text-lg font-bold ${item.text} leading-snug`}>
                   {item.title}
                 </span>
                 <span className="text-[13.5px] leading-relaxed text-[#4A4A4A] line-clamp-2">

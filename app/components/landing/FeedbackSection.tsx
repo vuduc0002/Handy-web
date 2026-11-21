@@ -65,9 +65,9 @@ export default function FeedbackSection() {
     },
   ]
 
-  // Duplicate for seamless infinite marquee loop
-  const row1Doubled = [...row1, ...row1, ...row1, ...row1]
-  const row2Doubled = [...row2, ...row2, ...row2, ...row2]
+  // Duplicate 2x for seamless infinite marquee loop (translateX(-50%))
+  const row1Doubled = [...row1, ...row1]
+  const row2Doubled = [...row2, ...row2]
 
   return (
     <section
@@ -121,6 +121,7 @@ export default function FeedbackSection() {
             {row1Doubled.map((item, idx) => (
               <figure
                 key={idx}
+                aria-hidden={idx >= row1.length ? true : undefined}
                 className="w-[340px] sm:w-[360px] p-6 rounded-2xl bg-white border border-[#EEF1F6] shadow-[0_8px_22px_rgba(20,30,60,0.05)] hover:shadow-[0_14px_30px_rgba(26,140,255,0.13)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between shrink-0 select-none"
               >
                 <div>
@@ -164,6 +165,7 @@ export default function FeedbackSection() {
             {row2Doubled.map((item, idx) => (
               <figure
                 key={idx}
+                aria-hidden={idx >= row2.length ? true : undefined}
                 className="w-[340px] sm:w-[360px] p-6 rounded-2xl bg-white border border-[#EEF1F6] shadow-[0_8px_22px_rgba(20,30,60,0.05)] hover:shadow-[0_14px_30px_rgba(26,140,255,0.13)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between shrink-0 select-none"
               >
                 <div>

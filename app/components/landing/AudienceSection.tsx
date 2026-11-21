@@ -40,7 +40,7 @@ export default function AudienceSection() {
       />
       <span
         aria-hidden="true"
-        className="absolute right-[6%] top-48 w-4 h-4 rounded-full bg-[#17A673] pointer-events-none animate-handy-float"
+        className="hidden lg:block absolute right-[6%] top-48 w-4 h-4 rounded-full bg-[#17A673] pointer-events-none animate-handy-float"
       />
       <svg
         aria-hidden="true"
@@ -88,7 +88,7 @@ export default function AudienceSection() {
                   >
                     <span
                       className={`text-sm font-bold w-7 transition-colors ${
-                        isSelected ? 'text-[#1A8CFF]' : 'text-[#8A8F99]'
+                        isSelected ? 'text-[#0062CC]' : 'text-[#595F69]'
                       }`}
                     >
                       {chap.num}
@@ -98,7 +98,7 @@ export default function AudienceSection() {
                       className={`text-lg sm:text-xl font-bold transition-all duration-300 ${
                         isSelected
                           ? 'text-[#1E1E1E] translate-x-1.5'
-                          : 'text-[#7A808A] group-hover:text-[#1E1E1E]'
+                          : 'text-[#595F69] group-hover:text-[#1E1E1E]'
                       }`}
                     >
                       {chap.title}
@@ -112,7 +112,7 @@ export default function AudienceSection() {
 
                     <span
                       className={`text-sm font-semibold transition-colors ${
-                        isSelected ? 'text-[#1A8CFF]' : 'text-[#8A8F99]'
+                        isSelected ? 'text-[#0062CC]' : 'text-[#595F69]'
                       }`}
                     >
                       tr. {chap.page}
@@ -143,7 +143,7 @@ export default function AudienceSection() {
 
                 <div className="flex justify-between items-end text-xs sm:text-sm font-medium">
                   <span className="font-bold text-[#1E1E1E]">Chương {current.num}</span>
-                  <span className="text-[#8A8F99]">{current.page}</span>
+                  <span className="text-[#595F69]">{current.page}</span>
                 </div>
               </div>
 
@@ -165,7 +165,7 @@ export default function AudienceSection() {
                   </p>
                 </div>
 
-                <span className="self-end text-xs sm:text-sm text-[#8A8F99]">
+                <span className="self-end text-xs sm:text-sm text-[#595F69]">
                   {current.nextPage}
                 </span>
               </div>

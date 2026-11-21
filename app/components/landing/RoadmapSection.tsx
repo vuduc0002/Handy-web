@@ -221,10 +221,10 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
                   setActiveTab(tab.key)
                   if (scrollContainerRef.current) scrollContainerRef.current.scrollLeft = 0
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold border transition-all cursor-pointer ${
+                className={`flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-semibold border transition-all cursor-pointer ${
                   isActive
-                    ? 'border-[#1A8CFF] bg-[#1A8CFF] text-white shadow-[0_10px_22px_rgba(26,140,255,0.28)]'
-                    : 'border-[#E3E7EE] bg-white text-[#1E1E1E] hover:border-[#1A8CFF]'
+                    ? 'border-[#0B6FE0] bg-[#0B6FE0] text-white shadow-[0_10px_22px_rgba(11,111,224,0.28)]'
+                    : 'border-[#E3E7EE] bg-white text-[#1E1E1E] hover:border-[#0B6FE0]'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -324,7 +324,7 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
                   {!isTopicLocked ? (
                     <Link
                       href={topic.id ? `/topics/${topic.id}` : '/topics'}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#EAF4FF] text-[#1A8CFF] hover:bg-[#1A8CFF] hover:text-white text-sm font-semibold shadow-sm hover:shadow-[0_8px_18px_rgba(26,140,255,0.3)] transition-all"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#EAF4FF] text-[#0062CC] hover:bg-[#0B6FE0] hover:text-white text-sm font-semibold shadow-sm hover:shadow-[0_8px_18px_rgba(11,111,224,0.3)] transition-all"
                     >
                       <span>Bắt đầu học</span>
                       <ArrowRight className="w-4 h-4 stroke-[2.4]" />
@@ -332,7 +332,7 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
                   ) : (
                     <Link
                       href="/pricing"
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF3E0] text-[#C96A00] hover:bg-[#F7931E] hover:text-white text-sm font-semibold shadow-sm hover:shadow-[0_8px_18px_rgba(247,147,30,0.32)] transition-all"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-[#FFF3E0] text-[#9A4E00] hover:bg-[#C96A00] hover:text-white text-sm font-semibold shadow-sm hover:shadow-[0_8px_18px_rgba(201,106,0,0.32)] transition-all"
                     >
                       <span>Mở khóa chủ đề</span>
                       <ArrowRight className="w-4 h-4 stroke-[2.4]" />
@@ -349,7 +349,7 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
         <div className="flex justify-center pt-2">
           <Link
             href="/topics"
-            className="inline-flex items-center gap-2 px-7 py-3 rounded-full border-[1.5px] border-[#1A8CFF] text-[#1A8CFF] hover:bg-[#1A8CFF] hover:text-white font-semibold text-sm transition-all shadow-sm"
+            className="inline-flex items-center gap-2 min-h-[44px] px-7 py-3 rounded-full border-[1.5px] border-[#0062CC] text-[#0062CC] hover:bg-[#0B6FE0] hover:border-[#0B6FE0] hover:text-white font-semibold text-sm transition-all shadow-sm"
           >
             <span>Xem toàn bộ chủ đề</span>
             <ArrowRight className="w-4 h-4 stroke-[2.6]" />

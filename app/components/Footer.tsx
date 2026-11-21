@@ -34,7 +34,7 @@ export default function Footer() {
             <Image
               src="/assets/logo-handy-sm.png"
               alt="HANDY - Học ngôn ngữ ký hiệu"
-              width={160}
+              width={135}
               height={64}
               className="h-14 sm:h-16 w-auto block object-contain"
             />
@@ -46,7 +46,7 @@ export default function Footer() {
           <a
             href="/downloads/handy.apk"
             download="handy.apk"
-            className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#1E1E1E] hover:bg-[#1A8CFF] text-white transition-colors duration-200 shadow-sm cursor-pointer"
+            className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#1E1E1E] hover:bg-[#0B6FE0] text-white transition-colors duration-200 shadow-sm cursor-pointer"
           >
             <Download className="w-6 h-6 shrink-0" />
             <span className="flex flex-col text-left leading-tight">
@@ -61,62 +61,62 @@ export default function Footer() {
         </div>
 
         {/* Col 3: Khám phá */}
-        <div className="flex flex-col gap-3.5">
-          <h4 className="font-bold text-lg text-[#1E1E1E] mb-1">
+        <div className="flex flex-col gap-1 sm:gap-3.5">
+          <h2 className="font-bold text-lg text-[#1E1E1E] mb-1">
             Khám phá
-          </h4>
+          </h2>
           <Link
             href="/topics"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Chủ đề bài học
           </Link>
           <Link
             href="/quiz"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Luyện tập Quiz
           </Link>
           <Link
             href="/pricing"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Gói tài khoản VIP
           </Link>
           <Link
             href="/profile"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Tài khoản của tôi
           </Link>
         </div>
 
         {/* Col 4: Hỗ trợ */}
-        <div className="flex flex-col gap-3.5">
-          <h4 className="font-bold text-lg text-[#1E1E1E] mb-1">
+        <div className="flex flex-col gap-1 sm:gap-3.5">
+          <h2 className="font-bold text-lg text-[#1E1E1E] mb-1">
             Hỗ trợ
-          </h4>
+          </h2>
           <Link
             href="/support"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Liên hệ hỗ trợ
           </Link>
           <Link
             href="/terms"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Điều khoản dịch vụ
           </Link>
           <Link
             href="/privacy"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Chính sách bảo mật
           </Link>
           <Link
             href="/payment-guide"
-            className="text-[15px] text-[#4A4A4A] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
+            className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[15px] text-[#333333] hover:text-[#0B6FE0] hover:translate-x-1 transition-all duration-200"
           >
             Hướng dẫn thanh toán
           </Link>
@@ -124,18 +124,18 @@ export default function Footer() {
 
         {/* Col 5: Kết nối & SePAY */}
         <div className="flex flex-col gap-4">
-          <h4 className="font-bold text-lg text-[#1E1E1E] mb-1">
+          <h2 className="font-bold text-lg text-[#1E1E1E] mb-1">
             Kết nối
-          </h4>
+          </h2>
           <div className="flex gap-2.5">
             <a
               href="https://facebook.com"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook Handy"
-              className="w-10 h-10 rounded-xl bg-white text-[#1A8CFF] hover:bg-[#1A8CFF] hover:text-white flex items-center justify-center transition-colors duration-200 shadow-sm"
+              className="w-11 h-11 rounded-xl bg-white text-[#0062CC] hover:bg-[#0062CC] hover:text-white flex items-center justify-center transition-colors duration-200 shadow-sm"
             >
-              <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                 <path d="M12 2a10 10 0 0 0-1.6 19.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7A10 10 0 0 0 12 2z" />
               </svg>
             </a>
@@ -144,16 +144,16 @@ export default function Footer() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="YouTube Handy"
-              className="w-10 h-10 rounded-xl bg-white text-[#1A8CFF] hover:bg-[#F0436A] hover:text-white flex items-center justify-center transition-colors duration-200 shadow-sm"
+              className="w-11 h-11 rounded-xl bg-white text-[#0062CC] hover:bg-[#C8284F] hover:text-white flex items-center justify-center transition-colors duration-200 shadow-sm"
             >
-              <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                 <path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z" />
               </svg>
             </a>
           </div>
 
-          <div className="flex items-center gap-2 text-sm text-[#4A4A4A] leading-relaxed pt-1">
-            <ShieldCheck className="w-5 h-5 text-[#17A673] shrink-0" />
+          <div className="flex items-center gap-2 text-sm text-[#333333] leading-relaxed pt-1">
+            <ShieldCheck className="w-5 h-5 text-[#0D7A52] shrink-0" />
             <span>Thanh toán an toàn bảo mật qua SePAY</span>
           </div>
         </div>
@@ -166,14 +166,14 @@ export default function Footer() {
           <div className="flex items-center gap-3.5">
             <Link
               href="/terms"
-              className="text-[#1E3A6B] hover:text-[#0B6FE0] transition"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[#1E3A6B] hover:text-[#0B6FE0] transition"
             >
               Điều khoản dịch vụ
             </Link>
             <span className="w-px h-3.5 bg-[#1E3A6B]/30" />
             <Link
               href="/privacy"
-              className="text-[#1E3A6B] hover:text-[#0B6FE0] transition"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 text-[#1E3A6B] hover:text-[#0B6FE0] transition"
             >
               Chính sách bảo mật
             </Link>

@@ -88,7 +88,8 @@ export default function FAQSection() {
               src="/assets/faq-girl.png"
               alt="Bé gái học ngôn ngữ ký hiệu"
               width={410}
-              height={425}
+              height={426}
+              sizes="(max-width: 1024px) 100vw, 410px"
               className="relative z-10 h-full w-auto max-w-full object-contain filter drop-shadow-[0_18px_24px_rgba(20,30,60,0.18)]"
             />
           </div>
@@ -104,18 +105,19 @@ export default function FAQSection() {
                 key={idx}
                 className={`border-2 rounded-2xl bg-white transition-all duration-300 ${
                   isOpen
-                    ? 'border-[#1A8CFF] shadow-[0_14px_30px_rgba(26,140,255,0.16)]'
+                    ? 'border-[#0B6FE0] shadow-[0_14px_30px_rgba(11,111,224,0.16)]'
                     : 'border-[#E3E7EE] shadow-[0_4px_14px_rgba(20,30,60,0.05)]'
                 }`}
               >
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => toggleFaq(idx)}
                   className="w-full flex items-center justify-between gap-4 p-5 sm:p-6 text-left cursor-pointer"
                 >
                   <span
                     className={`font-bold text-base sm:text-lg transition-colors ${
-                      isOpen ? 'text-[#1A8CFF]' : 'text-[#1E1E1E]'
+                      isOpen ? 'text-[#0062CC]' : 'text-[#1E1E1E]'
                     }`}
                   >
                     {faq.q}
@@ -123,7 +125,7 @@ export default function FAQSection() {
 
                   <span
                     className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                      isOpen ? 'bg-[#1A8CFF] text-white' : 'bg-[#1E1E1E] text-white'
+                      isOpen ? 'bg-[#0B6FE0] text-white' : 'bg-[#1E1E1E] text-white'
                     }`}
                   >
                     <ChevronRight

@@ -1,4 +1,5 @@
-export const dynamic = 'force-dynamic'
+// ISR 60s: cho phép Vercel Edge cache HTML trang chủ thay vì SSR động trên mọi request
+export const revalidate = 60
 
 import { Suspense } from 'react'
 import nextDynamic from 'next/dynamic'

@@ -12,8 +12,7 @@ export default function HeroSection() {
     }
   }
 
-  const handleFocusSearch = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
+  const handleFocusSearch = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
       const input = document.querySelector('header input[type="text"]') as HTMLInputElement
@@ -30,7 +29,7 @@ export default function HeroSection() {
           'radial-gradient(55% 80% at 0% 50%,#FFE9EC 0%,rgba(255,233,236,0) 70%),radial-gradient(45% 60% at 100% 0%,#E2F0FF 0%,rgba(226,240,255,0) 70%),transparent',
       }}
     >
-      <div className="max-w-[1240px] mx-auto px-6 pt-10 pb-28 lg:pb-36 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+      <div className="max-w-[1240px] mx-auto px-6 pt-6 sm:pt-10 pb-24 lg:pb-36 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 items-center">
         {/* Left Column: Heading & CTAs */}
         <div className="flex flex-col gap-5 sm:gap-6 z-10">
           <h1 className="font-bold text-4xl sm:text-5xl lg:text-[58px] leading-[1.18] tracking-tight text-[#1E1E1E]">
@@ -45,20 +44,20 @@ export default function HeroSection() {
             <a
               href="#lo-trinh"
               onClick={handleScrollToRoadmap}
-              className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full font-semibold text-[15px] text-white bg-gradient-to-r from-[#0050B3] to-[#1A8CFF] hover:brightness-105 shadow-[0_12px_28px_rgba(26,140,255,0.3)] transition-all cursor-pointer"
+              className="inline-flex items-center gap-2.5 min-h-[44px] px-7 py-3.5 rounded-full font-semibold text-[15px] text-white bg-gradient-to-r from-[#0050B3] to-[#0A5EC2] hover:brightness-105 shadow-[0_12px_28px_rgba(10,94,194,0.3)] transition-all cursor-pointer"
             >
               <span>Bắt đầu học</span>
               <ArrowRight className="w-4 h-4 stroke-[2.5]" />
             </a>
 
-            <a
-              href="#"
+            <button
+              type="button"
               onClick={handleFocusSearch}
-              className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-full font-semibold text-[15px] text-[#1E1E1E] bg-white border border-[#E3E7EE] hover:border-[#1A8CFF] hover:text-[#1A8CFF] transition-all cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-2.5 min-h-[44px] px-6 py-3.5 rounded-full font-semibold text-[15px] text-[#1E1E1E] bg-white border border-[#E3E7EE] hover:border-[#0062CC] hover:text-[#0062CC] transition-all cursor-pointer shadow-sm"
             >
-              <Search className="w-4 h-4 text-[#1A8CFF] stroke-[2.5]" />
+              <Search className="w-4 h-4 text-[#0062CC] stroke-[2.5]" />
               <span>Tìm kiếm từ vựng</span>
-            </a>
+            </button>
           </div>
         </div>
 
@@ -70,7 +69,7 @@ export default function HeroSection() {
             width={560}
             height={560}
             sizes="(max-width: 768px) 100vw, 560px"
-            priority
+            preload
             className="w-full h-auto block object-contain select-none"
           />
         </div>

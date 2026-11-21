@@ -17,7 +17,7 @@ export default function CTASection() {
       className="relative overflow-hidden font-sans text-white py-28 lg:py-36"
       style={{
         background:
-          'radial-gradient(60% 90% at 15% 0%,#4FB0FF 0%,rgba(79,176,255,0) 60%),radial-gradient(50% 80% at 100% 100%,#1478EA 0%,rgba(20,120,234,0) 70%),#2A97FF',
+          'radial-gradient(60% 90% at 15% 0%,#1E7CE0 0%,rgba(30,124,224,0) 60%),radial-gradient(50% 80% at 100% 100%,#0A4FA8 0%,rgba(10,79,168,0) 70%),#0E66CC',
       }}
     >
       {/* Decorative dot matrix overlay */}
@@ -72,7 +72,7 @@ export default function CTASection() {
           <a
             href="#lo-trinh"
             onClick={handleScrollToRoadmap}
-            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full font-semibold text-[15px] text-white bg-gradient-to-r from-[#B0173C] to-[#F0436A] hover:brightness-105 shadow-[0_12px_28px_rgba(176,23,60,0.35)] transition-all cursor-pointer"
+            className="inline-flex items-center gap-2.5 min-h-[44px] px-7 py-3.5 rounded-full font-semibold text-[15px] text-white bg-gradient-to-r from-[#B0173C] to-[#C8284F] hover:brightness-105 shadow-[0_12px_28px_rgba(176,23,60,0.35)] transition-all cursor-pointer"
           >
             <span>Bắt đầu khám phá</span>
             <ArrowRight className="w-4 h-4 stroke-[2.6]" />
@@ -80,7 +80,7 @@ export default function CTASection() {
 
           <Link
             href="/topics"
-            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full font-semibold text-[15px] text-[#0B6FE0] bg-white hover:bg-[#F4F9FF] shadow-sm transition-all"
+            className="inline-flex items-center gap-2.5 min-h-[44px] px-7 py-3.5 rounded-full font-semibold text-[15px] text-[#0058BD] bg-white hover:bg-[#F4F9FF] shadow-sm transition-all"
           >
             <BookOpen className="w-4 h-4 stroke-[2.2]" />
             <span>Xem các chủ đề</span>
