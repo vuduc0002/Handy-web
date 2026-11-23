@@ -20,8 +20,7 @@ import {
   BrainCircuit,
   ClipboardCheck,
   Lock,
-  Play,
-  Volume2
+  Play
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { getEmbedYoutubeUrl } from '@/lib/utils'
@@ -333,16 +332,6 @@ export default function Header() {
       // Giữ metadata cơ bản nếu tải chi tiết thất bại
     } finally {
       setLoadingModalVocab(false)
-    }
-  }
-
-  const speakWord = (text: string) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = 'vi-VN'
-      utterance.rate = 0.9
-      window.speechSynthesis.speak(utterance)
     }
   }
 
@@ -858,23 +847,14 @@ export default function Header() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => speakWord(selectedModalVocab.word)}
-                  className="p-2 rounded-xl text-[#1A8CFF] hover:bg-[#EAF4FF] transition"
-                  title="Nghe phát âm tiếng Việt"
-                >
-                  <Volume2 className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedModalVocab(null)}
-                  className="p-2 rounded-xl text-[#6B6B6B] hover:text-[#1E1E1E] hover:bg-[#F1F3F7] transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label="Đóng"
+                onClick={() => setSelectedModalVocab(null)}
+                className="p-2 rounded-xl text-[#6B6B6B] hover:text-[#1E1E1E] hover:bg-[#F1F3F7] transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
             {/* Video Content */}

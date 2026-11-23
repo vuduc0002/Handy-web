@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import {
   ArrowLeft,
-  Volume2,
   Lock,
   Crown,
   Sparkles,
@@ -258,17 +257,6 @@ export default function TopicDetailView({
     }
     return filled
   }, [otherTopics])
-
-  // Phát âm từ vựng bằng Web Speech API
-  const speakWord = (text: string) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = 'vi-VN'
-      utterance.rate = 0.85
-      window.speechSynthesis.speak(utterance)
-    }
-  }
 
   // Điều hướng từ vựng Trước / Sau
   const currentIndex = vocabularies.findIndex((v) => v.id === selectedVocab?.id)
@@ -585,31 +573,19 @@ export default function TopicDetailView({
                       <span>Từ trước</span>
                     </button>
 
-                    <div className="flex items-center gap-2">
-                      {/* Mark learned toggle */}
-                      <button
-                        type="button"
-                        onClick={() => toggleLearned(selectedVocab.id)}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold border transition cursor-pointer ${
-                          isSelectedLearned
-                            ? 'bg-[#E3F7EE] text-[#0C8558] border-[#9ADBC0]'
-                            : 'bg-white text-[#4A4A4A] border-[#E3E7EE] hover:border-[#17A673] hover:text-[#17A673]'
-                        }`}
-                      >
-                        <Check className="w-4 h-4 stroke-[2.5]" />
-                        <span>{isSelectedLearned ? 'Đã thuộc' : 'Đánh dấu đã thuộc'}</span>
-                      </button>
-
-                      {/* Speak pronunciation */}
-                      <button
-                        type="button"
-                        onClick={() => speakWord(selectedVocab.word)}
-                        title="Nghe phát âm"
-                        className="w-10 h-10 rounded-full border border-[#BFDDFF] bg-[#EAF4FF] hover:bg-[#1A8CFF] text-[#1A8CFF] hover:text-white flex items-center justify-center transition cursor-pointer"
-                      >
-                        <Volume2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                    {/* Mark learned toggle */}
+                    <button
+                      type="button"
+                      onClick={() => toggleLearned(selectedVocab.id)}
+                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold border transition cursor-pointer ${
+                        isSelectedLearned
+                          ? 'bg-[#E3F7EE] text-[#0C8558] border-[#9ADBC0]'
+                          : 'bg-white text-[#4A4A4A] border-[#E3E7EE] hover:border-[#17A673] hover:text-[#17A673]'
+                      }`}
+                    >
+                      <Check className="w-4 h-4 stroke-[2.5]" />
+                      <span>{isSelectedLearned ? 'Đã thuộc' : 'Đánh dấu đã thuộc'}</span>
+                    </button>
 
                     <button
                       type="button"
