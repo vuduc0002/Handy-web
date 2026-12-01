@@ -30,6 +30,7 @@ interface Topic {
   title: string
   description: string | null
   is_free: boolean
+  is_deleted: boolean
   created_at: string
 }
 
@@ -69,6 +70,8 @@ export default function AdminTopicDetailPage({
   // Modals state
   const [isImportModalOpen, setIsImportModalOpen] = useState(false)
   const [editingVocab, setEditingVocab] = useState<Vocabulary | null>(null)
+  const [editingTopic, setEditingTopic] = useState<Topic | null>(null)
+  const [topicActionLoading, setTopicActionLoading] = useState(false)
   const [isAddFormOpen, setIsAddFormOpen] = useState(false)
 
   // Form states - New Vocabulary
@@ -107,7 +110,11 @@ export default function AdminTopicDetailPage({
       if (topicRes.error) throw topicRes.error
       if (vocabsRes.error) throw vocabsRes.error
 
-      setTopic(topicRes.data)
+      setTopic(
+        topicRes.data
+          ? { ...topicRes.data, is_deleted: Boolean(topicRes.data.is_deleted) }
+          : null
+      )
       setVocabularies(vocabsRes.data || [])
     } catch (err: unknown) {
       console.error('Lỗi khi tải dữ liệu chủ đề:', err)
@@ -278,6 +285,100 @@ export default function AdminTopicDetailPage({
     }
   }
 
+  // 7. Gọi API Admin cập nhật chủ đề (Sửa tên/mô tả/VIP hoặc Xóa mềm/Khôi phục)
+  const patchAdminTopic = async (payload: {
+    id: string
+    title?: string
+    description?: string | null
+    is_free?: boolean
+    is_deleted?: boolean
+  }): Promise<Topic> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+
+    if (!session?.access_token) {
+      throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.')
+    }
+
+    const res = await fetch('/api/admin/topics', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    })
+
+    const result = (await res.json().catch(() => ({}))) as { data?: Topic; error?: string }
+    if (!res.ok || !result.data) {
+      throw new Error(result.error || 'Không thể cập nhật chủ đề')
+    }
+
+    return { ...result.data, is_deleted: Boolean(result.data.is_deleted) }
+  }
+
+  const handleUpdateTopic = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingTopic) return
+    const trimmedTitle = editingTopic.title.trim()
+    if (!trimmedTitle) {
+      showToast('Vui lòng nhập tên chủ đề!', 'error')
+      return
+    }
+
+    try {
+      setTopicActionLoading(true)
+      const updated = await patchAdminTopic({
+        id: editingTopic.id,
+        title: trimmedTitle,
+        description: editingTopic.description?.trim() || null,
+        is_free: editingTopic.is_free,
+      })
+      setTopic(updated)
+      setEditingTopic(null)
+      showToast(`Đã cập nhật chủ đề "${updated.title}" thành công!`, 'success')
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Lỗi khi cập nhật chủ đề.', 'error')
+    } finally {
+      setTopicActionLoading(false)
+    }
+  }
+
+  const handleToggleTopicDelete = async () => {
+    if (!topic) return
+    const nextDeletedState = !topic.is_deleted
+    const actionName = nextDeletedState ? 'Xóa mềm' : 'Khôi phục'
+
+    if (nextDeletedState) {
+      const activeVocabCount = vocabularies.filter((v) => !v.is_deleted).length
+      const confirmed = window.confirm(
+        `Bạn có chắc muốn xóa mềm chủ đề "${topic.title}"?\n` +
+          (activeVocabCount > 0
+            ? `Chủ đề này đang có ${activeVocabCount} từ vựng hiển thị — toàn bộ sẽ tạm ẩn với học viên cho đến khi được khôi phục.`
+            : 'Chủ đề sẽ tạm ẩn với học viên và có thể khôi phục bất cứ lúc nào.')
+      )
+      if (!confirmed) return
+    }
+
+    try {
+      setTopicActionLoading(true)
+      const updated = await patchAdminTopic({
+        id: topic.id,
+        is_deleted: nextDeletedState,
+      })
+      setTopic(updated)
+      showToast(`${actionName} thành công chủ đề "${updated.title}"!`, 'success')
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : `Lỗi khi ${actionName.toLowerCase()} chủ đề.`,
+        'error'
+      )
+    } finally {
+      setTopicActionLoading(false)
+    }
+  }
+
   // Lọc từ vựng theo Search & Status
   const filteredVocabularies = useMemo(() => {
     return vocabularies.filter((v) => {
@@ -338,7 +439,7 @@ export default function AdminTopicDetailPage({
             <span>Quay lại Quản lý chung</span>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
               {topic ? topic.title : 'Quản Lý Từ Vựng Theo Chủ Đề'}
             </h1>
@@ -352,6 +453,12 @@ export default function AdminTopicDetailPage({
                 <span>Khóa VIP</span>
               </span>
             )}
+            {topic?.is_deleted && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                <span>Đã xóa mềm</span>
+              </span>
+            )}
           </div>
 
           {topic?.description && (
@@ -363,6 +470,42 @@ export default function AdminTopicDetailPage({
 
         {/* Nút hành động chính */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {topic && (
+            <>
+              <button
+                type="button"
+                onClick={() => setEditingTopic({ ...topic })}
+                disabled={topicActionLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold border border-gray-300 shadow-xs transition cursor-pointer disabled:opacity-50"
+                title="Chỉnh sửa tên, mô tả hoặc trạng thái Miễn phí/VIP"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Sửa chủ đề</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleTopicDelete}
+                disabled={topicActionLoading}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border shadow-xs transition cursor-pointer disabled:opacity-50 ${
+                  topic.is_deleted
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                    : 'bg-white hover:bg-rose-50 text-rose-600 border-gray-300 hover:border-rose-200'
+                }`}
+                title={topic.is_deleted ? 'Khôi phục chủ đề này' : 'Xóa mềm chủ đề này'}
+              >
+                {topicActionLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : topic.is_deleted ? (
+                  <RotateCcw className="w-3.5 h-3.5" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>{topic.is_deleted ? 'Khôi phục chủ đề' : 'Xóa mềm chủ đề'}</span>
+              </button>
+            </>
+          )}
+
           <button
             onClick={fetchTopicAndVocabs}
             disabled={loading}
@@ -392,6 +535,24 @@ export default function AdminTopicDetailPage({
           </button>
         </div>
       </div>
+
+      {/* Cảnh báo nếu chủ đề đang bị xóa mềm */}
+      {topic?.is_deleted && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs font-medium text-rose-800">
+            Chủ đề này hiện đang ở trạng thái <strong>Đã xóa mềm</strong> và đang bị ẩn khỏi toàn bộ giao diện học viên (trang chủ, danh sách chủ đề, luyện tập, kiểm tra và ô tìm kiếm).
+          </p>
+          <button
+            type="button"
+            onClick={handleToggleTopicDelete}
+            disabled={topicActionLoading}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Khôi phục ngay</span>
+          </button>
+        </div>
+      )}
 
       {/* Form thêm từ vựng nhanh (Collapsible) */}
       {isAddFormOpen && (
@@ -861,6 +1022,118 @@ export default function AdminTopicDetailPage({
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Đang cập nhật...</span>
+                    </>
+                  ) : (
+                    'Lưu thay đổi'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CHỈNH SỬA CHỦ ĐỀ */}
+      {editingTopic && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setEditingTopic(null)}
+        >
+          <div
+            className="bg-white w-full max-w-lg rounded-xl border border-gray-200 p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setEditingTopic(null)}
+              className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center absolute top-5 right-5 transition cursor-pointer"
+              title="Đóng cửa sổ"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-5 pb-3 border-b border-gray-100 pr-10">
+              <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-900 flex items-center justify-center font-bold shrink-0">
+                <Edit3 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Chỉnh Sửa Chủ Đề</h3>
+                <p className="text-xs text-gray-500">
+                  Cập nhật tên chủ đề, mô tả hoặc quyền truy cập Miễn phí / VIP
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleUpdateTopic} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Tên chủ đề (Title) *
+                </label>
+                <input
+                  type="text"
+                  value={editingTopic.title}
+                  onChange={(e) =>
+                    setEditingTopic({ ...editingTopic, title: e.target.value })
+                  }
+                  required
+                  maxLength={200}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-gray-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Mô tả ngắn
+                </label>
+                <textarea
+                  rows={3}
+                  value={editingTopic.description || ''}
+                  onChange={(e) =>
+                    setEditingTopic({ ...editingTopic, description: e.target.value })
+                  }
+                  maxLength={1000}
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-gray-900"
+                />
+              </div>
+
+              <div className="p-3.5 bg-gray-50 rounded-lg border border-gray-200">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={editingTopic.is_free}
+                    onChange={(e) =>
+                      setEditingTopic({ ...editingTopic, is_free: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded text-gray-900 focus:ring-gray-900 border-gray-300"
+                  />
+                  <div>
+                    <span className="text-xs font-semibold text-gray-900 block">
+                      Chủ đề miễn phí (Free)
+                    </span>
+                    <span className="text-[11px] text-gray-500 block">
+                      Nếu bỏ chọn, chỉ người dùng VIP mới có thể truy cập
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex gap-2.5 justify-end pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingTopic(null)}
+                  className="px-4 py-2 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={topicActionLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gray-900 hover:bg-black text-white font-semibold text-xs shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
+                >
+                  {topicActionLoading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang lưu...</span>
                     </>
                   ) : (
                     'Lưu thay đổi'

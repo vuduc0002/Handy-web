@@ -27,7 +27,7 @@ function projectColumns(table, row, selectClause, db) {
 
   const projected = {}
   for (const part of parts) {
-    const joinMatch = part.match(/^([a-zA-Z0-9_]+)\(([^)]+)\)$/)
+    const joinMatch = part.match(/^([a-zA-Z0-9_]+)(?:![a-zA-Z0-9_]+)?\(([^)]+)\)$/)
     if (joinMatch) {
       const [, relTable, relCols] = joinMatch
       if (table === 'vocabularies' && relTable === 'topics') {
@@ -51,7 +51,7 @@ export function createFakeSupabase(seed = {}) {
     transactions: clone(seed.transactions || []),
     support_requests: clone(seed.support_requests || []),
     vocabularies: clone(seed.vocabularies || []),
-    topics: clone(seed.topics || []),
+    topics: clone(seed.topics || []).map((t) => ({ is_deleted: false, ...t })),
     buckets: new Map(
       (seed.buckets || [{ name: 'handy-images', public: true }]).map((b) => [b.name, clone(b)])
     ),
@@ -67,6 +67,7 @@ export function createFakeSupabase(seed = {}) {
       failExistingTxSelect: false,
       failProfilesUpdate: false,
       failVocabUpdate: false,
+      failTopicsMissingIsDeleted: false,
       failGetUserOnce: null,
     },
   }
@@ -117,13 +118,25 @@ export function createFakeSupabase(seed = {}) {
         filters: clone(op.filters),
       })
 
+      const resolveValue = (row, col) => {
+        if (col.includes('.') && table === 'vocabularies') {
+          const [relTable, relCol] = col.split('.')
+          if (relTable === 'topics') {
+            const topicRow = state.topics.find((t) => t.id === row.topic_id)
+            return topicRow ? topicRow[relCol] : undefined
+          }
+        }
+        return row[col]
+      }
+
       const matchesFilters = (row) =>
         op.filters.every(({ kind, col, val }) => {
-          if (kind === 'eq') return row[col] === val
-          if (kind === 'neq') return row[col] !== val
+          const fieldVal = resolveValue(row, col)
+          if (kind === 'eq') return fieldVal === val
+          if (kind === 'neq') return fieldVal !== val
           if (kind === 'ilike') {
             const needle = String(val).replace(/%/g, '').toLowerCase()
-            return String(row[col] ?? '').toLowerCase().includes(needle)
+            return String(fieldVal ?? '').toLowerCase().includes(needle)
           }
           return true
         })
@@ -234,6 +247,20 @@ export function createFakeSupabase(seed = {}) {
         }
         if (table === 'vocabularies' && state.hooks.failVocabUpdate) {
           return { data: null, error: { message: 'Simulated vocabularies update failure' } }
+        }
+        if (
+          table === 'topics' &&
+          state.hooks.failTopicsMissingIsDeleted &&
+          op.payload &&
+          'is_deleted' in op.payload
+        ) {
+          return {
+            data: null,
+            error: {
+              code: '42703',
+              message: 'column topics.is_deleted does not exist',
+            },
+          }
         }
 
         const updated = []

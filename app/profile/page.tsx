@@ -56,7 +56,11 @@ export default function ProfilePage() {
         setLoading(true)
         const [userRes, topicsRes] = await Promise.all([
           supabase.auth.getUser(),
-          supabase.from('topics').select('id, title, is_free').order('created_at', { ascending: true }),
+          supabase
+            .from('topics')
+            .select('id, title, is_free')
+            .eq('is_deleted', false)
+            .order('created_at', { ascending: true }),
         ])
 
         const user = userRes.data?.user

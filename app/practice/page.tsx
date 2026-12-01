@@ -11,10 +11,11 @@ export default async function PracticeGeneralPage({
 }) {
   const { topicId } = await searchParams
 
-  // Lấy tất cả topics
+  // Lấy tất cả topics đang hoạt động
   const { data: allTopics } = await supabase
     .from('topics')
     .select('id, title, description, is_free')
+    .eq('is_deleted', false)
     .order('created_at', { ascending: true })
 
   const topicsList = allTopics ?? []

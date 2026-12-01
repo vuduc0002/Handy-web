@@ -28,6 +28,7 @@ export default async function QuizSelectionPage() {
   const { data: topics } = await supabase
     .from('topics')
     .select('id, title, description, is_free')
+    .eq('is_deleted', false)
     .order('created_at', { ascending: true })
 
   const topicList: Topic[] = topics ?? []

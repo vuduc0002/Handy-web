@@ -20,6 +20,7 @@ async function getFreshTopics(): Promise<RoadmapTopic[]> {
     const { data: topics, error } = await supabase
       .from('topics')
       .select('id, title, description, is_free')
+      .eq('is_deleted', false)
       .order('created_at', { ascending: true })
 
     if (error) {

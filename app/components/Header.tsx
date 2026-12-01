@@ -31,6 +31,7 @@ interface WordTopicRef {
   id?: string
   title?: string
   is_free?: boolean
+  is_deleted?: boolean
 }
 
 interface WordResult {
@@ -51,6 +52,15 @@ function isWordTopicFree(item: WordResult): boolean {
     return t.length === 0 ? true : Boolean(t[0]?.is_free)
   }
   return t.is_free !== false
+}
+
+function isWordTopicDeleted(item: WordResult): boolean {
+  const t = item.topics
+  if (!t) return false
+  if (Array.isArray(t)) {
+    return t.length > 0 && Boolean(t[0]?.is_deleted)
+  }
+  return Boolean(t.is_deleted)
 }
 
 interface Profile {
@@ -271,15 +281,18 @@ export default function Header() {
       setSearching(true)
       try {
         // Chỉ lấy metadata cơ bản ở gợi ý tìm kiếm; tuyệt đối không trả video_url/description của từ VIP khi gõ search
+        // và ẩn toàn bộ từ vựng thuộc chủ đề đã xóa mềm (topics.is_deleted = false)
         const { data, error } = await supabase
           .from('vocabularies')
-          .select('id, word, meaning, topic_id, topics(id, title, is_free)')
+          .select('id, word, meaning, topic_id, topics!inner(id, title, is_free, is_deleted)')
           .ilike('word', `%${value.trim()}%`)
           .eq('is_deleted', false)
+          .eq('topics.is_deleted', false)
           .limit(8)
 
         if (!error && data) {
-          setResults(data as WordResult[])
+          const visibleResults = (data as WordResult[]).filter((item) => !isWordTopicDeleted(item))
+          setResults(visibleResults)
           setShowSearchDropdown(true)
         }
       } catch {
@@ -318,15 +331,18 @@ export default function Header() {
     try {
       const { data, error } = await supabase
         .from('vocabularies')
-        .select('id, word, meaning, description, video_url, topic_id, topics(id, title, is_free)')
+        .select('id, word, meaning, description, video_url, topic_id, topics!inner(id, title, is_free, is_deleted)')
         .eq('id', item.id)
         .eq('is_deleted', false)
+        .eq('topics.is_deleted', false)
         .maybeSingle()
 
-      if (!error && data) {
+      if (!error && data && !isWordTopicDeleted(data as WordResult)) {
         setSelectedModalVocab((prev) =>
           prev && prev.id === item.id ? (data as WordResult) : prev
         )
+      } else if (!error && !data) {
+        setSelectedModalVocab(null)
       }
     } catch {
       // Giữ metadata cơ bản nếu tải chi tiết thất bại

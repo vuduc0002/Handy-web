@@ -35,6 +35,7 @@ interface Topic {
   title: string
   description: string | null
   is_free: boolean
+  is_deleted: boolean
   created_at: string
 }
 
@@ -65,6 +66,9 @@ export default function AdminPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTopicFilter, setSelectedTopicFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DELETED'>('ALL')
+  const [topicSearchQuery, setTopicSearchQuery] = useState('')
+  const [topicStatusFilter, setTopicStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DELETED'>('ALL')
+  const [topicActionId, setTopicActionId] = useState<string | null>(null)
 
   // Form states - New Topic
   const [newTopic, setNewTopic] = useState({
@@ -84,6 +88,7 @@ export default function AdminPage() {
 
   // Edit Modal state
   const [editingVocab, setEditingVocab] = useState<Vocabulary | null>(null)
+  const [editingTopic, setEditingTopic] = useState<Topic | null>(null)
 
   // QR Code Modal state
   const [selectedQrTopic, setSelectedQrTopic] = useState<Topic | null>(null)
@@ -172,13 +177,21 @@ export default function AdminPage() {
       if (topicsRes.error) throw topicsRes.error
       if (vocabsRes.error) throw vocabsRes.error
 
-      const topicList = topicsRes.data ?? []
+      const topicList: Topic[] = (topicsRes.data ?? []).map((t) => ({
+        ...t,
+        is_deleted: Boolean(t.is_deleted),
+      }))
       setTopics(topicList)
       setVocabularies(vocabsRes.data ?? [])
 
-      // Set default topic_id cho form nếu chưa chọn
-      if (topicList.length > 0) {
-        setNewVocab((prev) => (prev.topic_id ? prev : { ...prev, topic_id: topicList[0].id }))
+      // Set default topic_id cho form nếu chưa chọn (ưu tiên chủ đề đang hiển thị)
+      const firstActiveTopic = topicList.find((t) => !t.is_deleted)
+      if (firstActiveTopic) {
+        setNewVocab((prev) =>
+          prev.topic_id && topicList.some((t) => t.id === prev.topic_id && !t.is_deleted)
+            ? prev
+            : { ...prev, topic_id: firstActiveTopic.id }
+        )
       }
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi tải dữ liệu.', 'error')
@@ -260,7 +273,7 @@ export default function AdminPage() {
 
       if (error) throw error
 
-      setTopics((prev) => [...prev, data])
+      setTopics((prev) => [...prev, { ...data, is_deleted: Boolean(data.is_deleted) }])
       setNewTopic({ title: '', description: '', is_free: true })
       showToast(`Đã thêm chủ đề "${data.title}" thành công!`, 'success')
     } catch (err: unknown) {
@@ -272,6 +285,114 @@ export default function AdminPage() {
       )
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  // Helper gọi PATCH /api/admin/topics có đính kèm Admin Bearer JWT
+  const patchAdminTopic = async (payload: {
+    id: string
+    title?: string
+    description?: string | null
+    is_free?: boolean
+    is_deleted?: boolean
+  }): Promise<Topic> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+
+    if (!session?.access_token) {
+      throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.')
+    }
+
+    const res = await fetch('/api/admin/topics', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify(payload),
+    })
+
+    const result = (await res.json().catch(() => ({}))) as { data?: Topic; error?: string }
+    if (!res.ok || !result.data) {
+      throw new Error(result.error || 'Không thể cập nhật chủ đề')
+    }
+
+    return { ...result.data, is_deleted: Boolean(result.data.is_deleted) }
+  }
+
+  // Cập nhật thông tin Chủ đề (Tên, Mô tả, Miễn phí / VIP)
+  const handleUpdateTopic = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingTopic) return
+    const trimmedTitle = editingTopic.title.trim()
+    if (!trimmedTitle) {
+      showToast('Vui lòng nhập tên chủ đề!', 'error')
+      return
+    }
+
+    try {
+      setActionLoading(true)
+      const updated = await patchAdminTopic({
+        id: editingTopic.id,
+        title: trimmedTitle,
+        description: editingTopic.description?.trim() || null,
+        is_free: editingTopic.is_free,
+      })
+
+      setTopics((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))
+      setSelectedQrTopic((prev) => (prev && prev.id === updated.id ? updated : prev))
+      setEditingTopic(null)
+      showToast(`Đã cập nhật chủ đề "${updated.title}" thành công!`, 'success')
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Lỗi khi cập nhật chủ đề.', 'error')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  // Xóa mềm / Khôi phục Chủ đề (Đổi trạng thái is_deleted)
+  const handleToggleTopicDelete = async (topic: Topic) => {
+    const nextDeletedState = !topic.is_deleted
+    const actionName = nextDeletedState ? 'Xóa mềm' : 'Khôi phục'
+
+    if (nextDeletedState) {
+      const activeVocabCount = vocabularies.filter(
+        (v) => v.topic_id === topic.id && !v.is_deleted
+      ).length
+      const confirmed = window.confirm(
+        `Bạn có chắc muốn xóa mềm chủ đề "${topic.title}"?\n` +
+          (activeVocabCount > 0
+            ? `Chủ đề này đang có ${activeVocabCount} từ vựng hiển thị — toàn bộ sẽ tạm ẩn với học viên cho đến khi được khôi phục.`
+            : 'Chủ đề sẽ tạm ẩn với học viên và có thể khôi phục bất cứ lúc nào.')
+      )
+      if (!confirmed) return
+    }
+
+    try {
+      setTopicActionId(topic.id)
+      const updated = await patchAdminTopic({
+        id: topic.id,
+        is_deleted: nextDeletedState,
+      })
+
+      setTopics((prev) => {
+        const nextTopics = prev.map((t) => (t.id === updated.id ? updated : t))
+        if (nextDeletedState && newVocab.topic_id === updated.id) {
+          const fallbackTopic = nextTopics.find((t) => !t.is_deleted)
+          setNewVocab((curr) => ({ ...curr, topic_id: fallbackTopic?.id || '' }))
+        }
+        return nextTopics
+      })
+      setSelectedQrTopic((prev) => (prev && prev.id === updated.id ? updated : prev))
+      showToast(`${actionName} thành công chủ đề "${updated.title}"!`, 'success')
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : `Lỗi khi ${actionName.toLowerCase()} chủ đề.`,
+        'error'
+      )
+    } finally {
+      setTopicActionId(null)
     }
   }
 
@@ -404,6 +525,27 @@ export default function AdminPage() {
     })
   }, [vocabularies, searchQuery, selectedTopicFilter, statusFilter])
 
+  // Danh sách chủ đề đang hoạt động & danh sách chủ đề sau khi lọc (Tab Chủ đề)
+  const activeTopics = useMemo(() => topics.filter((t) => !t.is_deleted), [topics])
+  const deletedTopicsCount = useMemo(
+    () => topics.filter((t) => t.is_deleted).length,
+    [topics]
+  )
+  const filteredTopics = useMemo(() => {
+    const q = topicSearchQuery.trim().toLowerCase()
+    return topics.filter((t) => {
+      const matchQuery =
+        !q ||
+        t.title.toLowerCase().includes(q) ||
+        (t.description || '').toLowerCase().includes(q)
+      const matchStatus =
+        topicStatusFilter === 'ALL' ||
+        (topicStatusFilter === 'ACTIVE' && !t.is_deleted) ||
+        (topicStatusFilter === 'DELETED' && t.is_deleted)
+      return matchQuery && matchStatus
+    })
+  }, [topics, topicSearchQuery, topicStatusFilter])
+
   if (checkingAuth) {
     return (
       <div className="fixed inset-0 z-50 bg-gray-50 flex flex-col items-center justify-center">
@@ -492,7 +634,7 @@ export default function AdminPage() {
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Chủ đề ({topics.length})</span>
+              <span>Chủ đề ({activeTopics.length})</span>
             </button>
           </div>
         </div>
@@ -514,10 +656,12 @@ export default function AdminPage() {
           </div>
           <div className="mt-3">
             <p className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
-              {loading ? '...' : topics.length}
+              {loading ? '...' : activeTopics.length}
             </p>
             <p className="text-xs text-gray-500 mt-1">
-              Chủ đề học tập trên hệ thống
+              {deletedTopicsCount > 0
+                ? `Đang hiển thị (${deletedTopicsCount} đã xóa mềm)`
+                : 'Chủ đề học tập trên hệ thống'}
             </p>
           </div>
         </div>
@@ -614,8 +758,10 @@ export default function AdminPage() {
                     required
                     className="w-full px-3 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900"
                   >
-                    {topics.length === 0 && <option value="">Chưa có chủ đề nào</option>}
-                    {topics.map((t) => (
+                    {activeTopics.length === 0 && (
+                      <option value="">Chưa có chủ đề đang hoạt động</option>
+                    )}
+                    {activeTopics.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.title} {t.is_free ? '(Miễn phí)' : '(Khóa VIP)'}
                       </option>
@@ -749,7 +895,7 @@ export default function AdminPage() {
                   <option value="ALL">Tất cả chủ đề</option>
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.title}
+                      {t.title}{t.is_deleted ? ' (Đã xóa mềm)' : ''}
                     </option>
                   ))}
                 </select>
@@ -1035,78 +1181,178 @@ export default function AdminPage() {
 
           {/* Danh Sách Chủ Đề Hiện Có */}
           <div className="lg:col-span-7 bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
-              <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
-                Danh sách các chủ đề hiện có
-              </h3>
-              <span className="text-xs font-medium text-gray-500">
-                {topics.length} chủ đề
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-gray-100">
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">
+                  Danh sách các chủ đề hiện có
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Hiển thị {filteredTopics.length} / {topics.length} chủ đề ({activeTopics.length} đang mở
+                  {deletedTopicsCount > 0 ? `, ${deletedTopicsCount} đã xóa mềm` : ''})
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={topicSearchQuery}
+                    onChange={(e) => setTopicSearchQuery(e.target.value)}
+                    placeholder="Tìm tên chủ đề..."
+                    className="w-44 pl-8 pr-7 py-1.5 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs focus:outline-none focus:ring-1 focus:ring-gray-900 placeholder-gray-400"
+                  />
+                  {topicSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setTopicSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label="Xóa từ khóa tìm chủ đề"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={topicStatusFilter}
+                  onChange={(e) =>
+                    setTopicStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'DELETED')
+                  }
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-gray-900"
+                >
+                  <option value="ALL">Mọi trạng thái</option>
+                  <option value="ACTIVE">Đang hiển thị</option>
+                  <option value="DELETED">Đã xóa mềm</option>
+                </select>
+              </div>
             </div>
 
             <div className="space-y-3">
-              {topics.map((t) => {
-                const count = vocabularies.filter((v) => v.topic_id === t.id && !v.is_deleted).length
+              {filteredTopics.length === 0 ? (
+                <div className="py-12 text-center text-gray-500">
+                  <Layers className="w-6 h-6 mx-auto text-gray-400 mb-2" />
+                  <p className="text-xs font-semibold text-gray-700">Không tìm thấy chủ đề nào</p>
+                  <p className="text-[11px] text-gray-400 mt-0.5">
+                    Thử đổi bộ lọc trạng thái hoặc từ khóa tìm kiếm.
+                  </p>
+                </div>
+              ) : (
+                filteredTopics.map((t) => {
+                  const count = vocabularies.filter(
+                    (v) => v.topic_id === t.id && !v.is_deleted
+                  ).length
+                  const isBusy = topicActionId === t.id
 
-                return (
-                  <div
-                    key={t.id}
-                    className="p-4 rounded-lg border border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50/50 flex items-start justify-between gap-4 transition"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="font-semibold text-gray-900 text-sm">{t.title}</h4>
-                        {t.is_free ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            Miễn phí
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                            Khóa VIP
-                          </span>
+                  return (
+                    <div
+                      key={t.id}
+                      className={`p-4 rounded-lg border transition flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
+                        t.is_deleted
+                          ? 'border-rose-200 bg-rose-50/40'
+                          : 'border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50/50'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <h4
+                            className={`font-semibold text-sm ${
+                              t.is_deleted ? 'text-gray-500 line-through' : 'text-gray-900'
+                            }`}
+                          >
+                            {t.title}
+                          </h4>
+                          {t.is_free ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Miễn phí
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                              Khóa VIP
+                            </span>
+                          )}
+                          {t.is_deleted && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                              Đã xóa mềm
+                            </span>
+                          )}
+                        </div>
+                        {t.description && (
+                          <p className="text-xs text-gray-500 line-clamp-2">{t.description}</p>
+                        )}
+                        <p className="text-xs font-medium text-gray-600 mt-2">
+                          {count} từ vựng đang hiển thị
+                          {t.is_deleted ? ' (tạm ẩn với học viên)' : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTopic({ ...t })}
+                          disabled={isBusy}
+                          className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-gray-100 text-gray-700 hover:text-gray-900 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer border border-gray-300 disabled:opacity-50"
+                          title="Chỉnh sửa tên, mô tả hoặc trạng thái Miễn phí/VIP"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Sửa</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTopicDelete(t)}
+                          disabled={isBusy}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer border disabled:opacity-50 ${
+                            t.is_deleted
+                              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                              : 'bg-white hover:bg-rose-50 text-rose-600 border-gray-300 hover:border-rose-200'
+                          }`}
+                          title={t.is_deleted ? 'Khôi phục chủ đề này' : 'Xóa mềm chủ đề này'}
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : t.is_deleted ? (
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>{t.is_deleted ? 'Khôi phục' : 'Xóa mềm'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedQrTopic(t)}
+                          className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer shadow-xs border border-gray-200"
+                          title="Tạo và tải mã QR để in vào sách"
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-gray-700" />
+                          <span>Mã QR</span>
+                        </button>
+
+                        <Link
+                          href={`/admin/topics/${t.id}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-semibold transition inline-flex items-center gap-1.5 shadow-xs"
+                          title="Quản lý từ vựng & Import Excel của chủ đề này"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Quản lý ({count})</span>
+                        </Link>
+
+                        {!t.is_deleted && (
+                          <Link
+                            href={`/topics/${t.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium transition inline-flex items-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+                            <span>Xem bài</span>
+                          </Link>
                         )}
                       </div>
-                      {t.description && (
-                        <p className="text-xs text-gray-500 line-clamp-2">{t.description}</p>
-                      )}
-                      <p className="text-xs font-medium text-gray-600 mt-2">
-                        {count} từ vựng đang hiển thị
-                      </p>
                     </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedQrTopic(t)}
-                        className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer shadow-xs border border-gray-200"
-                        title="Tạo và tải mã QR để in vào sách"
-                      >
-                        <QrCode className="w-3.5 h-3.5 text-gray-700" />
-                        <span>Mã QR</span>
-                      </button>
-
-                      <Link
-                        href={`/admin/topics/${t.id}`}
-                        className="px-2.5 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-semibold transition inline-flex items-center gap-1.5 shadow-xs"
-                        title="Quản lý từ vựng & Import Excel của chủ đề này"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Quản lý ({count})</span>
-                      </Link>
-
-                      <Link
-                        href={`/topics/${t.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium transition inline-flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
-                        <span>Xem bài</span>
-                      </Link>
-                    </div>
-                  </div>
-                )
-              })}
+                  )
+                })
+              )}
             </div>
           </div>
         </div>
@@ -1153,7 +1399,7 @@ export default function AdminPage() {
                 >
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.title}
+                      {t.title}{t.is_deleted ? ' (Đã xóa mềm)' : ''}
                     </option>
                   ))}
                 </select>
@@ -1418,12 +1664,135 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* ========================================================================= */}
+      {/* POPUP / MODAL CHỈNH SỬA CHỦ ĐỀ                                            */}
+      {/* ========================================================================= */}
+      {editingTopic && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setEditingTopic(null)}
+        >
+          <div
+            className="bg-white w-full max-w-lg rounded-xl border border-gray-200 p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setEditingTopic(null)}
+              className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center absolute top-5 right-5 transition cursor-pointer"
+              title="Đóng cửa sổ"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-5 pb-3 border-b border-gray-100 pr-10">
+              <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-900 flex items-center justify-center font-bold shrink-0">
+                <Edit3 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  Chỉnh Sửa Chủ Đề
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Cập nhật tên chủ đề, mô tả hoặc quyền truy cập Miễn phí / VIP
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleUpdateTopic} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Tên chủ đề (Title) *
+                </label>
+                <input
+                  type="text"
+                  value={editingTopic.title}
+                  onChange={(e) =>
+                    setEditingTopic({ ...editingTopic, title: e.target.value })
+                  }
+                  required
+                  maxLength={200}
+                  placeholder="VD: Chủ đề 4: Động vật quen thuộc"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 placeholder-gray-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+                  Mô tả ngắn
+                </label>
+                <textarea
+                  rows={3}
+                  value={editingTopic.description || ''}
+                  onChange={(e) =>
+                    setEditingTopic({ ...editingTopic, description: e.target.value })
+                  }
+                  maxLength={1000}
+                  placeholder="Mô tả nội dung bài học của chủ đề..."
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-300 text-gray-900 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-gray-900 focus:border-gray-900 placeholder-gray-400"
+                />
+              </div>
+
+              <div className="p-3.5 bg-gray-50 rounded-lg border border-gray-200">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={editingTopic.is_free}
+                    onChange={(e) =>
+                      setEditingTopic({ ...editingTopic, is_free: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded text-gray-900 focus:ring-gray-900 border-gray-300"
+                  />
+                  <div>
+                    <span className="text-xs font-semibold text-gray-900 block">
+                      Chủ đề miễn phí (Free)
+                    </span>
+                    <span className="text-[11px] text-gray-500 block">
+                      Nếu bỏ chọn, chỉ người dùng VIP mới có thể truy cập
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex gap-2.5 justify-end pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingTopic(null)}
+                  className="px-4 py-2 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs transition cursor-pointer"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gray-900 hover:bg-gray-800 text-white font-semibold text-xs shadow-sm transition active:scale-95 disabled:opacity-50 cursor-pointer"
+                >
+                  {actionLoading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang lưu...</span>
+                    </>
+                  ) : (
+                    'Lưu thay đổi'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL IMPORT EXCEL */}
       <ImportExcelModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        topicId={selectedTopicFilter !== 'ALL' ? selectedTopicFilter : undefined}
-        topics={topics}
+        topicId={
+          selectedTopicFilter !== 'ALL' &&
+          activeTopics.some((t) => t.id === selectedTopicFilter)
+            ? selectedTopicFilter
+            : undefined
+        }
+        topics={activeTopics}
         onSuccess={(count) => {
           fetchData()
           showToast(`Đã import thành công ${count} từ vựng!`, 'success')

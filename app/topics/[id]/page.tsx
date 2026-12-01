@@ -19,6 +19,7 @@ export default async function TopicDetailPage({
       .from('topics')
       .select('*')
       .eq('id', id)
+      .eq('is_deleted', false)
       .maybeSingle();
 
     if (!error && topicData) {
@@ -43,6 +44,7 @@ export default async function TopicDetailPage({
       .from('topics')
       .select('*')
       .neq('id', id)
+      .eq('is_deleted', false)
       .order('created_at', { ascending: true })
       .limit(3);
 
