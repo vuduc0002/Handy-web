@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback, use } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, use } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
@@ -21,7 +21,6 @@ import {
   FileSpreadsheet,
   Crown,
 } from 'lucide-react'
-import { getEmbedYoutubeUrl } from '@/lib/utils'
 import ImageDropzone from '@/app/components/ImageDropzone'
 import ImportExcelModal from '@/app/components/ImportExcelModal'
 
@@ -72,6 +71,7 @@ export default function AdminTopicDetailPage({
   const [editingVocab, setEditingVocab] = useState<Vocabulary | null>(null)
   const [editingTopic, setEditingTopic] = useState<Topic | null>(null)
   const [topicActionLoading, setTopicActionLoading] = useState(false)
+  const [vocabActionId, setVocabActionId] = useState<string | null>(null)
   const [isAddFormOpen, setIsAddFormOpen] = useState(false)
 
   // Form states - New Vocabulary
@@ -87,42 +87,83 @@ export default function AdminTopicDetailPage({
     text: string
     type: 'success' | 'error'
   } | null>(null)
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
-    setTimeout(() => setToastMessage(null), 3500)
-  }
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null)
+      toastTimerRef.current = null
+    }, 3500)
+  }, [])
 
-  // 1. Tải thông tin Topic và danh sách từ vựng thuộc Topic (khai báo trước useEffect)
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
+
+  const getAdminAccessToken = useCallback(async (): Promise<string> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+
+    if (!session?.access_token) {
+      throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.')
+    }
+
+    return session.access_token
+  }, [])
+
+  // 1. Tải thông tin Topic và danh sách từ vựng thuộc Topic qua Server Admin API (bypass RLS)
   const fetchTopicAndVocabs = useCallback(async () => {
     try {
       setLoading(true)
+      const token = await getAdminAccessToken()
+      const headers = { Authorization: `Bearer ${token}` }
 
       const [topicRes, vocabsRes] = await Promise.all([
-        supabase.from('topics').select('*').eq('id', topicId).maybeSingle(),
-        supabase
-          .from('vocabularies')
-          .select('*')
-          .eq('topic_id', topicId)
-          .order('created_at', { ascending: false }),
+        fetch(`/api/admin/topics?id=${encodeURIComponent(topicId)}`, {
+          cache: 'no-store',
+          headers,
+        }),
+        fetch(`/api/admin/vocabularies?topicId=${encodeURIComponent(topicId)}`, {
+          cache: 'no-store',
+          headers,
+        }),
       ])
 
-      if (topicRes.error) throw topicRes.error
-      if (vocabsRes.error) throw vocabsRes.error
+      const [topicJson, vocabsJson] = (await Promise.all([
+        topicRes.json().catch(() => ({})),
+        vocabsRes.json().catch(() => ({})),
+      ])) as [
+        { data?: Topic | null; error?: string },
+        { data?: Vocabulary[]; error?: string },
+      ]
+
+      if (!topicRes.ok) throw new Error(topicJson.error || 'Lỗi khi tải thông tin chủ đề')
+      if (!vocabsRes.ok) throw new Error(vocabsJson.error || 'Lỗi khi tải danh sách từ vựng')
 
       setTopic(
-        topicRes.data
-          ? { ...topicRes.data, is_deleted: Boolean(topicRes.data.is_deleted) }
+        topicJson.data
+          ? { ...topicJson.data, is_deleted: Boolean(topicJson.data.is_deleted) }
           : null
       )
-      setVocabularies(vocabsRes.data || [])
+      setVocabularies(
+        (vocabsJson.data ?? []).map((v) => ({ ...v, is_deleted: Boolean(v.is_deleted) }))
+      )
     } catch (err: unknown) {
       console.error('Lỗi khi tải dữ liệu chủ đề:', err)
-      showToast('Lỗi khi tải dữ liệu chủ đề', 'error')
+      showToast(err instanceof Error ? err.message : 'Lỗi khi tải dữ liệu chủ đề', 'error')
     } finally {
       setLoading(false)
     }
-  }, [topicId])
+  }, [topicId, getAdminAccessToken, showToast])
 
   // 2. Xác thực quyền Admin
   useEffect(() => {
@@ -185,9 +226,41 @@ export default function AdminTopicDetailPage({
     )
   }
 
-  // 4. Thêm từ vựng mới
+  const patchAdminVocab = async (payload: {
+    id: string
+    topic_id?: string
+    word?: string
+    meaning?: string
+    description?: string | null
+    video_url?: string
+    is_deleted?: boolean
+  }): Promise<Vocabulary> => {
+    const token = await getAdminAccessToken()
+
+    const res = await fetch('/api/admin/vocabularies', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    })
+
+    const result = (await res.json().catch(() => ({}))) as { data?: Vocabulary; error?: string }
+    if (!res.ok || !result.data) {
+      throw new Error(result.error || 'Không thể cập nhật từ vựng')
+    }
+
+    return { ...result.data, is_deleted: Boolean(result.data.is_deleted) }
+  }
+
+  // 4. Thêm từ vựng mới qua Server Admin API (bypass RLS)
   const handleAddVocab = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (topic?.is_deleted) {
+      showToast('Chủ đề này đã bị xóa', 'error')
+      return
+    }
     if (!newVocab.word.trim() || !newVocab.meaning.trim() || !newVocab.video_url.trim()) {
       showToast('Vui lòng nhập đầy đủ Từ vựng, Ý nghĩa và Link video!', 'error')
       return
@@ -195,24 +268,29 @@ export default function AdminTopicDetailPage({
 
     try {
       setActionLoading(true)
-      const formattedUrl = getEmbedYoutubeUrl(newVocab.video_url.trim())
-
-      const { data, error } = await supabase
-        .from('vocabularies')
-        .insert({
+      const token = await getAdminAccessToken()
+      const res = await fetch('/api/admin/vocabularies', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
           topic_id: topicId,
           word: newVocab.word.trim(),
           meaning: newVocab.meaning.trim(),
           description: newVocab.description.trim() || null,
-          video_url: formattedUrl,
-          is_deleted: false,
-        })
-        .select()
-        .single()
+          video_url: newVocab.video_url.trim(),
+        }),
+      })
 
-      if (error) throw error
+      const result = (await res.json().catch(() => ({}))) as { data?: Vocabulary; error?: string }
+      if (!res.ok || !result.data) {
+        throw new Error(result.error || 'Lỗi khi thêm từ vựng')
+      }
 
-      setVocabularies((prev) => [data, ...prev])
+      const created: Vocabulary = { ...result.data, is_deleted: Boolean(result.data.is_deleted) }
+      setVocabularies((prev) => [created, ...prev])
       setNewVocab({
         word: '',
         meaning: '',
@@ -220,7 +298,7 @@ export default function AdminTopicDetailPage({
         video_url: '',
       })
       setIsAddFormOpen(false)
-      showToast(`Đã thêm từ vựng "${data.word}" thành công!`, 'success')
+      showToast(`Đã thêm từ vựng "${created.word}" thành công!`, 'success')
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi thêm từ vựng', 'error')
     } finally {
@@ -228,34 +306,26 @@ export default function AdminTopicDetailPage({
     }
   }
 
-  // 5. Cập nhật từ vựng (Edit)
+  // 5. Cập nhật từ vựng (Edit) qua Server Admin API (bypass RLS)
   const handleUpdateVocab = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingVocab) return
 
     try {
       setActionLoading(true)
-      const formattedUrl = getEmbedYoutubeUrl(editingVocab.video_url.trim())
-
-      const { error } = await supabase
-        .from('vocabularies')
-        .update({
-          word: editingVocab.word.trim(),
-          meaning: editingVocab.meaning.trim(),
-          description: editingVocab.description?.trim() || null,
-          video_url: formattedUrl,
-        })
-        .eq('id', editingVocab.id)
-
-      if (error) throw error
+      const updated = await patchAdminVocab({
+        id: editingVocab.id,
+        word: editingVocab.word.trim(),
+        meaning: editingVocab.meaning.trim(),
+        description: editingVocab.description?.trim() || null,
+        video_url: editingVocab.video_url.trim(),
+      })
 
       setVocabularies((prev) =>
-        prev.map((v) =>
-          v.id === editingVocab.id ? { ...editingVocab, video_url: formattedUrl } : v
-        )
+        prev.map((v) => (v.id === updated.id ? updated : v))
       )
       setEditingVocab(null)
-      showToast(`Cập nhật từ "${editingVocab.word}" thành công!`, 'success')
+      showToast(`Cập nhật từ "${updated.word}" thành công!`, 'success')
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Lỗi khi cập nhật từ vựng.', 'error')
     } finally {
@@ -263,25 +333,38 @@ export default function AdminTopicDetailPage({
     }
   }
 
-  // 6. Xóa mềm / Khôi phục
+  // 6. Xóa mềm / Khôi phục từ vựng qua Server Admin API (bypass RLS)
+  // Chỉ khôi phục được khi chủ đề đang hiển thị; nếu chủ đề đã bị xóa thì báo lỗi "Chủ đề này đã bị xóa"
   const handleToggleDelete = async (vocab: Vocabulary) => {
-    const nextDeletedState = !vocab.is_deleted
+    const isTopicDeleted = !topic || Boolean(topic.is_deleted)
+    const effectivelyDeleted = Boolean(vocab.is_deleted) || isTopicDeleted
+
+    if (effectivelyDeleted && isTopicDeleted) {
+      showToast('Chủ đề này đã bị xóa', 'error')
+      return
+    }
+
+    const nextDeletedState = !Boolean(vocab.is_deleted)
     const actionName = nextDeletedState ? 'Xóa mềm' : 'Khôi phục'
 
     try {
-      const { error } = await supabase
-        .from('vocabularies')
-        .update({ is_deleted: nextDeletedState })
-        .eq('id', vocab.id)
-
-      if (error) throw error
+      setVocabActionId(vocab.id)
+      const updated = await patchAdminVocab({
+        id: vocab.id,
+        is_deleted: nextDeletedState,
+      })
 
       setVocabularies((prev) =>
-        prev.map((v) => (v.id === vocab.id ? { ...v, is_deleted: nextDeletedState } : v))
+        prev.map((v) => (v.id === updated.id ? updated : v))
       )
-      showToast(`${actionName} thành công từ "${vocab.word}"!`, 'success')
+      showToast(`${actionName} thành công từ "${updated.word}"!`, 'success')
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : `Lỗi khi ${actionName.toLowerCase()} từ vựng.`, 'error')
+      showToast(
+        err instanceof Error ? err.message : `Lỗi khi ${actionName.toLowerCase()} từ vựng.`,
+        'error'
+      )
+    } finally {
+      setVocabActionId(null)
     }
   }
 
@@ -293,19 +376,13 @@ export default function AdminTopicDetailPage({
     is_free?: boolean
     is_deleted?: boolean
   }): Promise<Topic> => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-
-    if (!session?.access_token) {
-      throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.')
-    }
+    const token = await getAdminAccessToken()
 
     const res = await fetch('/api/admin/topics', {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.access_token}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(payload),
     })
@@ -351,11 +428,11 @@ export default function AdminTopicDetailPage({
     const actionName = nextDeletedState ? 'Xóa mềm' : 'Khôi phục'
 
     if (nextDeletedState) {
-      const activeVocabCount = vocabularies.filter((v) => !v.is_deleted).length
+      const topicActiveCount = vocabularies.filter((v) => !v.is_deleted).length
       const confirmed = window.confirm(
         `Bạn có chắc muốn xóa mềm chủ đề "${topic.title}"?\n` +
-          (activeVocabCount > 0
-            ? `Chủ đề này đang có ${activeVocabCount} từ vựng hiển thị — toàn bộ sẽ tạm ẩn với học viên cho đến khi được khôi phục.`
+          (topicActiveCount > 0
+            ? `Chủ đề này đang có ${topicActiveCount} từ vựng hiển thị — toàn bộ sẽ chuyển sang trạng thái đã xóa và tạm ẩn với học viên cho đến khi chủ đề được khôi phục.`
             : 'Chủ đề sẽ tạm ẩn với học viên và có thể khôi phục bất cứ lúc nào.')
       )
       if (!confirmed) return
@@ -379,21 +456,34 @@ export default function AdminTopicDetailPage({
     }
   }
 
-  // Lọc từ vựng theo Search & Status
+  const isTopicDeleted = Boolean(topic?.is_deleted)
+
+  const activeVocabCount = useMemo(
+    () => (isTopicDeleted ? 0 : vocabularies.filter((v) => !v.is_deleted).length),
+    [vocabularies, isTopicDeleted]
+  )
+
+  const deletedVocabCount = useMemo(
+    () => (isTopicDeleted ? vocabularies.length : vocabularies.filter((v) => v.is_deleted).length),
+    [vocabularies, isTopicDeleted]
+  )
+
+  // Lọc từ vựng theo Search & Status (tính theo trạng thái hiệu lực gồm cả chủ đề cha)
   const filteredVocabularies = useMemo(() => {
     return vocabularies.filter((v) => {
       const matchQuery =
         v.word.toLowerCase().includes(searchQuery.toLowerCase()) ||
         v.meaning.toLowerCase().includes(searchQuery.toLowerCase())
 
+      const effectivelyDeleted = Boolean(v.is_deleted) || isTopicDeleted
       const matchStatus =
         statusFilter === 'ALL' ||
-        (statusFilter === 'ACTIVE' && !v.is_deleted) ||
-        (statusFilter === 'DELETED' && v.is_deleted)
+        (statusFilter === 'ACTIVE' && !effectivelyDeleted) ||
+        (statusFilter === 'DELETED' && effectivelyDeleted)
 
       return matchQuery && matchStatus
     })
-  }, [vocabularies, searchQuery, statusFilter])
+  }, [vocabularies, searchQuery, statusFilter, isTopicDeleted])
 
   if (checkingAuth) {
     return (
@@ -691,8 +781,8 @@ export default function AdminTopicDetailPage({
               className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-gray-900"
             >
               <option value="ALL">Tất cả ({vocabularies.length})</option>
-              <option value="ACTIVE">Đang hiển thị</option>
-              <option value="DELETED">Đã xóa mềm</option>
+              <option value="ACTIVE">Đang hiển thị ({activeVocabCount})</option>
+              <option value="DELETED">Đã xóa mềm ({deletedVocabCount})</option>
             </select>
           </div>
         </div>
@@ -732,137 +822,170 @@ export default function AdminTopicDetailPage({
                   </td>
                 </tr>
               ) : (
-                filteredVocabularies.map((vocab) => (
-                  <tr
-                    key={vocab.id}
-                    className={`hover:bg-gray-50/80 transition-colors ${
-                      vocab.is_deleted ? 'bg-rose-50/30' : ''
-                    }`}
-                  >
-                    {/* Từ vựng */}
-                    <td className="py-3.5 px-4">
-                      <span className="font-semibold text-gray-900 text-sm">
-                        {vocab.word}
-                      </span>
-                      {vocab.description && (
-                        <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
-                          {vocab.description}
-                        </p>
-                      )}
-                    </td>
+                filteredVocabularies.map((vocab) => {
+                  const effectivelyDeleted = Boolean(vocab.is_deleted) || isTopicDeleted
+                  const isVocabBusy = vocabActionId === vocab.id
 
-                    {/* Ý nghĩa */}
-                    <td className="py-3.5 px-4 text-gray-600">{vocab.meaning}</td>
-
-                    {/* Kéo thả Ảnh Minh Họa */}
-                    <td className="py-3 px-3 text-center align-middle">
-                      <div className="flex justify-center">
-                        <ImageDropzone
-                          wordId={vocab.id}
-                          imageType="illustration"
-                          currentUrl={vocab.illustration_url}
-                          onUploadSuccess={(url) => {
-                            handleImageUpdate(vocab.id, 'illustration', url)
-                            showToast(
-                              url
-                                ? `Đã ghép ảnh minh họa cho "${vocab.word}"`
-                                : `Đã xóa ảnh minh họa của "${vocab.word}"`,
-                              'success'
-                            )
-                          }}
-                        />
-                      </div>
-                    </td>
-
-                    {/* Kéo thả Ảnh Cử Chỉ */}
-                    <td className="py-3 px-3 text-center align-middle">
-                      <div className="flex justify-center">
-                        <ImageDropzone
-                          wordId={vocab.id}
-                          imageType="gesture"
-                          currentUrl={vocab.gesture_image_url}
-                          onUploadSuccess={(url) => {
-                            handleImageUpdate(vocab.id, 'gesture', url)
-                            showToast(
-                              url
-                                ? `Đã ghép ảnh cử chỉ cho "${vocab.word}"`
-                                : `Đã xóa ảnh cử chỉ của "${vocab.word}"`,
-                              'success'
-                            )
-                          }}
-                        />
-                      </div>
-                    </td>
-
-                    {/* Link Video */}
-                    <td className="py-3.5 px-4">
-                      {vocab.video_url ? (
-                        <a
-                          href={vocab.video_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 hover:underline max-w-[160px] truncate"
-                          title={vocab.video_url}
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0 text-gray-400" />
-                          <span className="truncate">{vocab.video_url}</span>
-                        </a>
-                      ) : (
-                        <span className="text-gray-400 italic">Chưa có link</span>
-                      )}
-                    </td>
-
-                    {/* Trạng thái */}
-                    <td className="py-3.5 px-4 text-center">
-                      {vocab.is_deleted ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-100 text-rose-800">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-                          <span>Đã xóa</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-100 text-green-800">
-                          <span className="w-1.5 h-1.5 rounded-full bg-green-600" />
-                          <span>Hiển thị</span>
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Thao tác */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setEditingVocab(vocab)}
-                          className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-gray-600 hover:text-gray-900 transition active:scale-95 cursor-pointer"
-                          title="Chỉnh sửa từ vựng"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleToggleDelete(vocab)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium transition active:scale-95 border cursor-pointer ${
-                            vocab.is_deleted
-                              ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                              : 'bg-white hover:bg-rose-50 text-rose-600 border-gray-200 hover:border-rose-200'
+                  return (
+                    <tr
+                      key={vocab.id}
+                      className={`hover:bg-gray-50/80 transition-colors ${
+                        effectivelyDeleted ? 'bg-rose-50/30' : ''
+                      }`}
+                    >
+                      {/* Từ vựng */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`font-semibold text-sm ${
+                            effectivelyDeleted ? 'text-gray-500 line-through' : 'text-gray-900'
                           }`}
-                          title={vocab.is_deleted ? 'Khôi phục từ vựng này' : 'Xóa mềm từ vựng này'}
                         >
-                          {vocab.is_deleted ? (
-                            <span className="inline-flex items-center gap-1">
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Khôi phục</span>
+                          {vocab.word}
+                        </span>
+                        {vocab.description && (
+                          <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-1">
+                            {vocab.description}
+                          </p>
+                        )}
+                      </td>
+
+                      {/* Ý nghĩa */}
+                      <td className="py-3.5 px-4 text-gray-600">{vocab.meaning}</td>
+
+                      {/* Kéo thả Ảnh Minh Họa */}
+                      <td className="py-3 px-3 text-center align-middle">
+                        <div className="flex justify-center">
+                          <ImageDropzone
+                            wordId={vocab.id}
+                            imageType="illustration"
+                            currentUrl={vocab.illustration_url}
+                            onUploadSuccess={(url) => {
+                              handleImageUpdate(vocab.id, 'illustration', url)
+                              showToast(
+                                url
+                                  ? `Đã ghép ảnh minh họa cho "${vocab.word}"`
+                                  : `Đã xóa ảnh minh họa của "${vocab.word}"`,
+                                'success'
+                              )
+                            }}
+                          />
+                        </div>
+                      </td>
+
+                      {/* Kéo thả Ảnh Cử Chỉ */}
+                      <td className="py-3 px-3 text-center align-middle">
+                        <div className="flex justify-center">
+                          <ImageDropzone
+                            wordId={vocab.id}
+                            imageType="gesture"
+                            currentUrl={vocab.gesture_image_url}
+                            onUploadSuccess={(url) => {
+                              handleImageUpdate(vocab.id, 'gesture', url)
+                              showToast(
+                                url
+                                  ? `Đã ghép ảnh cử chỉ cho "${vocab.word}"`
+                                  : `Đã xóa ảnh cử chỉ của "${vocab.word}"`,
+                                'success'
+                              )
+                            }}
+                          />
+                        </div>
+                      </td>
+
+                      {/* Link Video */}
+                      <td className="py-3.5 px-4">
+                        {vocab.video_url ? (
+                          <a
+                            href={vocab.video_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 hover:text-gray-900 hover:underline max-w-[160px] truncate"
+                            title={vocab.video_url}
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0 text-gray-400" />
+                            <span className="truncate">{vocab.video_url}</span>
+                          </a>
+                        ) : (
+                          <span className="text-gray-400 italic">Chưa có link</span>
+                        )}
+                      </td>
+
+                      {/* Trạng thái */}
+                      <td className="py-3.5 px-4 text-center">
+                        {effectivelyDeleted ? (
+                          <div className="inline-flex flex-col items-center gap-0.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-100 text-rose-800">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+                              <span>Đã xóa mềm</span>
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1">
-                              <Trash2 className="w-3 h-3" />
-                              <span>Xóa</span>
-                            </span>
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                            {isTopicDeleted && (
+                              <span className="text-[10px] font-medium text-rose-600">
+                                Chủ đề đã xóa
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-100 text-green-800">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-600" />
+                            <span>Đang hiển thị</span>
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Thao tác */}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingVocab(vocab)}
+                            disabled={isVocabBusy}
+                            className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-gray-600 hover:text-gray-900 transition active:scale-95 cursor-pointer disabled:opacity-50"
+                            title="Chỉnh sửa từ vựng"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDelete(vocab)}
+                            disabled={isVocabBusy}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition active:scale-95 border cursor-pointer disabled:opacity-50 ${
+                              effectivelyDeleted
+                                ? isTopicDeleted
+                                  ? 'bg-gray-100 hover:bg-rose-50 text-gray-500 hover:text-rose-600 border-gray-200 hover:border-rose-200'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                : 'bg-white hover:bg-rose-50 text-rose-600 border-gray-200 hover:border-rose-200'
+                            }`}
+                            title={
+                              effectivelyDeleted
+                                ? isTopicDeleted
+                                  ? 'Không thể khôi phục vì chủ đề này đã bị xóa'
+                                  : 'Khôi phục từ vựng này'
+                                : 'Xóa mềm từ vựng này'
+                            }
+                          >
+                            {isVocabBusy ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Đang xử lý...</span>
+                              </span>
+                            ) : effectivelyDeleted ? (
+                              <span className="inline-flex items-center gap-1">
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Khôi phục</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1">
+                                <Trash2 className="w-3 h-3" />
+                                <span>Xóa</span>
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>

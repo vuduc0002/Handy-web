@@ -239,6 +239,9 @@ export function createComponentHarness(extraMocks = {}) {
     useSyncExternalStore(_sub, getSnapshot) {
       return getSnapshot()
     },
+    use(value) {
+      return value
+    },
   }
   reactMock.default = reactMock
 

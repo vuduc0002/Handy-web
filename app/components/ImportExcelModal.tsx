@@ -215,30 +215,38 @@ export default function ImportExcelModal({
     setErrorMsg(null)
 
     try {
-      // Chuẩn bị mảng dữ liệu với topic_id tự động gắn
-      const payload = parsedItems.map((item) => ({
-        topic_id: finalTopicId,
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
+      if (!session?.access_token) {
+        throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.')
+      }
+
+      const items = parsedItems.map((item) => ({
         word: item.word,
         meaning: item.meaning || item.word,
         video_url: item.video_url || '',
-        is_deleted: false,
       }))
 
-      // Thực hiện chèn dữ liệu theo từng batch 50 records
-      const BATCH_SIZE = 50
-      let totalInserted = 0
+      const res = await fetch('/api/admin/vocabularies', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          topic_id: finalTopicId,
+          items,
+        }),
+      })
 
-      for (let i = 0; i < payload.length; i += BATCH_SIZE) {
-        const batch = payload.slice(i, i + BATCH_SIZE)
-        const { data, error } = await supabase.from('vocabularies').insert(batch).select('id')
-
-        if (error) {
-          throw new Error(`Lỗi cơ sở dữ liệu: ${error.message}`)
-        }
-
-        totalInserted += data ? data.length : batch.length
+      const result = (await res.json().catch(() => ({}))) as { count?: number; error?: string }
+      if (!res.ok) {
+        throw new Error(result.error || 'Lỗi không xác định khi lưu vào Database')
       }
 
+      const totalInserted = typeof result.count === 'number' ? result.count : items.length
       showToast?.(`Đã import thành công ${totalInserted} từ vựng!`, 'success')
 
       if (onSuccess) {

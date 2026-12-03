@@ -90,8 +90,9 @@ export default function VideoQuizModal({
     try {
       const { data: dbVocabs } = await supabase
         .from('vocabularies')
-        .select('id, word, meaning')
+        .select('id, word, meaning, topics!inner(is_deleted)')
         .eq('is_deleted', false)
+        .eq('topics.is_deleted', false)
         .limit(60)
 
       if (dbVocabs && dbVocabs.length > 0) {

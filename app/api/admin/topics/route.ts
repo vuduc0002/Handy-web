@@ -9,6 +9,12 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const MAX_TITLE_LENGTH = 200
 const MAX_DESCRIPTION_LENGTH = 1000
 
+interface CreateTopicBody {
+  title?: unknown
+  description?: unknown
+  is_free?: unknown
+}
+
 interface PatchTopicBody {
   id?: unknown
   title?: unknown
@@ -17,16 +23,189 @@ interface PatchTopicBody {
   is_deleted?: unknown
 }
 
-function safeRevalidateTopicPaths(topicId: string) {
+function safeRevalidateTopicPaths(topicId?: string) {
   try {
     revalidatePath('/')
     revalidatePath('/topics')
-    revalidatePath(`/topics/${topicId}`)
+    if (topicId) {
+      revalidatePath(`/topics/${topicId}`)
+      revalidatePath(`/practice/${topicId}`)
+    }
     revalidatePath('/practice')
-    revalidatePath(`/practice/${topicId}`)
     revalidatePath('/quiz')
   } catch {
     // Bỏ qua khi chạy ngoài Next.js request lifecycle (ví dụ trong unit test)
+  }
+}
+
+/**
+ * GET: Lấy danh sách toàn bộ chủ đề (hoặc 1 chủ đề theo ?id=...) cho Admin, bypass RLS
+ * Bảo vệ: Yêu cầu xác thực Admin JWT
+ */
+export async function GET(req: NextRequest) {
+  const { error: authError } = await verifyAdminRequest(req)
+  if (authError) return authError
+
+  try {
+    const idParam = req.nextUrl.searchParams.get('id')?.trim()
+
+    if (idParam) {
+      if (!UUID_REGEX.test(idParam)) {
+        return NextResponse.json(
+          { error: 'Thiếu id chủ đề hợp lệ (UUID)' },
+          { status: 400 }
+        )
+      }
+
+      const { data, error } = await supabaseAdmin
+        .from('topics')
+        .select('*')
+        .eq('id', idParam)
+        .maybeSingle()
+
+      if (error) {
+        console.error('Error fetching topic:', error)
+        return NextResponse.json(
+          { error: 'Không thể tải thông tin chủ đề' },
+          { status: 500 }
+        )
+      }
+
+      return NextResponse.json({
+        data: data ? { ...data, is_deleted: Boolean(data.is_deleted) } : null,
+      })
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('topics')
+      .select('*')
+      .order('created_at', { ascending: true })
+
+    if (error) {
+      console.error('Error fetching topics:', error)
+      return NextResponse.json(
+        { error: 'Không thể tải danh sách chủ đề' },
+        { status: 500 }
+      )
+    }
+
+    const normalized = (data ?? []).map((t) => ({
+      ...t,
+      is_deleted: Boolean(t.is_deleted),
+    }))
+
+    return NextResponse.json({ data: normalized })
+  } catch (err) {
+    console.error('API Error:', err)
+    return NextResponse.json(
+      { error: 'Internal Server Error' },
+      { status: 500 }
+    )
+  }
+}
+
+/**
+ * POST: Tạo chủ đề mới (bypass RLS qua supabaseAdmin)
+ * Bảo vệ: Yêu cầu xác thực Admin JWT
+ */
+export async function POST(req: NextRequest) {
+  const { error: authError } = await verifyAdminRequest(req)
+  if (authError) return authError
+
+  try {
+    let body: CreateTopicBody
+    try {
+      body = (await req.json()) as CreateTopicBody
+    } catch {
+      return NextResponse.json(
+        { error: 'Payload JSON không hợp lệ' },
+        { status: 400 }
+      )
+    }
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Payload JSON không hợp lệ' },
+        { status: 400 }
+      )
+    }
+
+    const { title, description, is_free } = body
+
+    if (typeof title !== 'string' || !title.trim()) {
+      return NextResponse.json(
+        { error: 'Tên chủ đề không được để trống' },
+        { status: 400 }
+      )
+    }
+
+    const trimmedTitle = title.trim()
+    if (trimmedTitle.length > MAX_TITLE_LENGTH) {
+      return NextResponse.json(
+        { error: `Tên chủ đề không được vượt quá ${MAX_TITLE_LENGTH} ký tự` },
+        { status: 400 }
+      )
+    }
+
+    let normalizedDescription: string | null = null
+    if (description !== undefined && description !== null) {
+      if (typeof description !== 'string') {
+        return NextResponse.json(
+          { error: 'Mô tả chủ đề không hợp lệ' },
+          { status: 400 }
+        )
+      }
+      const trimmedDesc = description.trim()
+      if (trimmedDesc.length > MAX_DESCRIPTION_LENGTH) {
+        return NextResponse.json(
+          { error: `Mô tả chủ đề không được vượt quá ${MAX_DESCRIPTION_LENGTH} ký tự` },
+          { status: 400 }
+        )
+      }
+      normalizedDescription = trimmedDesc || null
+    }
+
+    const normalizedIsFree = is_free === undefined ? true : is_free
+    if (typeof normalizedIsFree !== 'boolean') {
+      return NextResponse.json(
+        { error: 'Trường is_free phải là kiểu boolean' },
+        { status: 400 }
+      )
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('topics')
+      .insert({
+        title: trimmedTitle,
+        description: normalizedDescription,
+        is_free: normalizedIsFree,
+      })
+      .select()
+      .single()
+
+    if (error || !data) {
+      console.error('Error creating topic:', error)
+      return NextResponse.json(
+        { error: 'Không thể thêm chủ đề mới' },
+        { status: 500 }
+      )
+    }
+
+    safeRevalidateTopicPaths(data.id)
+
+    return NextResponse.json(
+      {
+        success: true,
+        data: { ...data, is_deleted: Boolean(data.is_deleted) },
+      },
+      { status: 201 }
+    )
+  } catch (err) {
+    console.error('API Error:', err)
+    return NextResponse.json(
+      { error: 'Internal Server Error' },
+      { status: 500 }
+    )
   }
 }
 
