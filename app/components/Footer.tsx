@@ -129,7 +129,7 @@ export default function Footer() {
           </h2>
           <div className="flex gap-2.5">
             <a
-              href="https://facebook.com"
+              href="https://www.facebook.com/handy.nnkh"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Facebook Handy"
@@ -140,7 +140,7 @@ export default function Footer() {
               </svg>
             </a>
             <a
-              href="https://youtube.com"
+              href="https://www.youtube.com/@HANDY-Ng%C3%B4nNg%E1%BB%AFK%C3%BDHi%E1%BB%87u"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="YouTube Handy"
