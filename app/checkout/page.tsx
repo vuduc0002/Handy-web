@@ -63,8 +63,8 @@ function CheckoutContent() {
 
   // Thông tin ngân hàng từ biến môi trường
   const bankName = process.env.NEXT_PUBLIC_BANK_NAME || 'TPBank'
-  const bankAccount = process.env.NEXT_PUBLIC_BANK_ACCOUNT || '0369455756'
-  const bankOwner = process.env.NEXT_PUBLIC_BANK_OWNER || 'NGUYEN VU DUC'
+  const bankAccount = process.env.NEXT_PUBLIC_BANK_ACCOUNT || '06362323801'
+  const bankOwner = process.env.NEXT_PUBLIC_BANK_OWNER || 'DO THI THUY NGA'
 
   const copyToClipboard = (text: string, field: string) => {
     try {

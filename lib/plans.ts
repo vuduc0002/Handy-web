@@ -20,9 +20,9 @@ export const PLANS: VipPlanConfig[] = [
     label: 'Gói Standard (3 tháng)',
     badge: 'GÓI STANDARD (3 THÁNG)',
     duration: '3 tháng',
-    price: 49000,
-    priceDisplay: '49.000đ',
-    amountDisplay: '49.000 VNĐ',
+    price: 69000,
+    priceDisplay: '69.000đ',
+    amountDisplay: '69.000 VNĐ',
     code: 'HD3M',
     features: [
       'Mở khóa toàn bộ chủ đề',
@@ -35,9 +35,9 @@ export const PLANS: VipPlanConfig[] = [
     label: 'Gói Plus (6 tháng)',
     badge: 'GÓI PLUS (6 THÁNG)',
     duration: '6 tháng',
-    price: 99000,
-    priceDisplay: '99.000đ',
-    amountDisplay: '99.000 VNĐ',
+    price: 119000,
+    priceDisplay: '119.000đ',
+    amountDisplay: '119.000 VNĐ',
     code: 'HD6M',
     features: [
       'Mở khóa toàn bộ chủ đề',
@@ -48,14 +48,14 @@ export const PLANS: VipPlanConfig[] = [
   },
   {
     id: '1y',
-    label: 'Gói Pro (1 năm)',
-    badge: 'GÓI PRO (1 NĂM)',
-    duration: '1 năm',
-    price: 149000,
-    priceDisplay: '149.000đ',
-    amountDisplay: '149.000 VNĐ',
+    label: 'Gói Pro (12 tháng)',
+    badge: 'GÓI PRO (12 THÁNG)',
+    duration: '12 tháng',
+    price: 259000,
+    priceDisplay: '259.000đ',
+    amountDisplay: '259.000 VNĐ',
     code: 'HD1Y',
-    savings: 'Tiết kiệm 49.000đ',
+    savings: 'Tiết kiệm 17.000đ',
     highlight: true,
     features: [
       'Mở khóa toàn bộ chủ đề',
@@ -67,12 +67,12 @@ export const PLANS: VipPlanConfig[] = [
   },
   {
     id: 'lifetime',
-    label: 'Gói Premium (Trọn đời)',
+    label: 'Gói Premium (Trọn Đời)',
     badge: 'GÓI PREMIUM (TRỌN ĐỜI)',
-    duration: 'Trọn đời',
-    price: 269000,
-    priceDisplay: '269.000đ',
-    amountDisplay: '269.000 VNĐ',
+    duration: 'Trọn Đời',
+    price: 699000,
+    priceDisplay: '699.000đ',
+    amountDisplay: '699.000 VNĐ',
     code: 'HDLIFETIME',
     savings: 'Không cần gia hạn',
     features: [
@@ -87,10 +87,10 @@ export const PLANS: VipPlanConfig[] = [
 ]
 
 export const PLAN_PRICES: Record<PlanType, number> = {
-  '3m': 49000,
-  '6m': 99000,
-  '1y': 149000,
-  lifetime: 269000,
+  '3m': 69000,
+  '6m': 119000,
+  '1y': 259000,
+  lifetime: 699000,
 }
 
 export const MIN_PLAN_PRICE = PLAN_PRICES['3m']

@@ -67,7 +67,7 @@ test('Stage 2.1: GET healthcheck, Auth 401/429 rate-limit, JSON 400, transferTyp
   const outTx = await POST(
     makeSepayReq({
       transferType: 'out',
-      transferAmount: 149000,
+      transferAmount: 259000,
       content: `HD1Y ${USER_ID}`,
       referenceCode: 'FT_OUT_1',
     })
@@ -81,7 +81,7 @@ test('Stage 2.1: GET healthcheck, Auth 401/429 rate-limit, JSON 400, transferTyp
     makeSepayReq({
       transferType: 'in',
       accountNumber: '111122223333',
-      transferAmount: 149000,
+      transferAmount: 259000,
       content: `HD1Y ${USER_ID}`,
       referenceCode: 'FT_ACC_1',
     })
@@ -90,10 +90,10 @@ test('Stage 2.1: GET healthcheck, Auth 401/429 rate-limit, JSON 400, transferTyp
   delete process.env.SEPAY_ACCOUNT_NUMBER
 
   for (let i = 0; i < 10; i++) {
-    const res = await POST(makeSepayReq({ transferAmount: 49000 }, 'wrong-key', '192.168.1.99'))
+    const res = await POST(makeSepayReq({ transferAmount: 69000 }, 'wrong-key', '192.168.1.99'))
     assert.equal(res.status, 401)
   }
-  const limited = await POST(makeSepayReq({ transferAmount: 49000 }, 'wrong-key', '192.168.1.99'))
+  const limited = await POST(makeSepayReq({ transferAmount: 69000 }, 'wrong-key', '192.168.1.99'))
   assert.equal(limited.status, 429)
   assert.ok(limited.headers.get('Retry-After'))
 })
@@ -112,7 +112,7 @@ test('Stage 2.2: UUID extraction handles HD<uuid> without space, HD3M<uuid>+suff
     const res = await POST(
       makeSepayReq({
         transferType: 'in',
-        transferAmount: 49000,
+        transferAmount: 69000,
         content: contents[idx],
         referenceCode: `FT_UUID_${idx}`,
       })
@@ -144,7 +144,7 @@ test('Stage 2.3: Pricing lock (no 6000 threshold, no lifetime fallback) & underp
   const underpaidLifetime = await POST(
     makeSepayReq({
       transferType: 'in',
-      transferAmount: 49000,
+      transferAmount: 69000,
       content: `HDLIFETIME ${USER_ID}`,
       referenceCode: 'FT_UNDER_LT',
     })
@@ -155,7 +155,7 @@ test('Stage 2.3: Pricing lock (no 6000 threshold, no lifetime fallback) & underp
   const inferred6m = await POST(
     makeSepayReq({
       transferType: 'in',
-      transferAmount: 99000,
+      transferAmount: 119000,
       content: `HD${USER_RAW_32}`,
       referenceCode: 'FT_INF_6M',
     })
@@ -184,7 +184,7 @@ test('Stage 2.4: Renewal stacks on existing vip_until & lifetime plan is protect
   const renewRes = await POST(
     makeSepayReq({
       transferType: 'in',
-      transferAmount: 99000,
+      transferAmount: 119000,
       content: `HD6M ${USER_ID}`,
       referenceCode: 'FT_RENEW_1',
     })
@@ -198,7 +198,7 @@ test('Stage 2.4: Renewal stacks on existing vip_until & lifetime plan is protect
   const toLifetime = await POST(
     makeSepayReq({
       transferType: 'in',
-      transferAmount: 269000,
+      transferAmount: 699000,
       content: `HDLIFETIME ${USER_ID}`,
       referenceCode: 'FT_LT_UPGRADE',
     })
@@ -210,7 +210,7 @@ test('Stage 2.4: Renewal stacks on existing vip_until & lifetime plan is protect
   const attemptDowngrade = await POST(
     makeSepayReq({
       transferType: 'in',
-      transferAmount: 49000,
+      transferAmount: 69000,
       content: `HD3M ${USER_ID}`,
       referenceCode: 'FT_DOWNGRADE_GUARD',
     })
@@ -240,7 +240,7 @@ test('Stage 2.5: Concurrent Promise.all webhooks hit 23505 via Claim-Transaction
 
   const payload = {
     transferType: 'in',
-    transferAmount: 49000,
+    transferAmount: 69000,
     content: `HD3M ${USER_ID}`,
     referenceCode: 'FT_RACE_001',
   }
@@ -267,7 +267,7 @@ test('Stage 2.6: existingTxError fails closed 500, profiles.update error rolls b
     const res = await POST(
       makeSepayReq({
         transferType: 'in',
-        transferAmount: 49000,
+        transferAmount: 69000,
         content: `HD3M ${USER_ID}`,
         referenceCode: 'FT_ERR_CHECK',
       })
@@ -283,7 +283,7 @@ test('Stage 2.6: existingTxError fails closed 500, profiles.update error rolls b
     const res = await POST(
       makeSepayReq({
         transferType: 'in',
-        transferAmount: 49000,
+        transferAmount: 69000,
         content: `HD3M ${USER_ID}`,
         referenceCode: 'FT_ROLLBACK_1',
       })
@@ -298,7 +298,7 @@ test('Stage 2.6: existingTxError fails closed 500, profiles.update error rolls b
     const res = await POST(
       makeSepayReq({
         transferType: 'in',
-        transferAmount: 149000,
+        transferAmount: 259000,
         content: `HD1Y ${MISSING_PROFILE_USER_ID}`,
         referenceCode: 'FT_FAILSAFE_1',
       })
@@ -315,7 +315,7 @@ test('Stage 2.6: existingTxError fails closed 500, profiles.update error rolls b
     const payloadNoRef = {
       id: 987654321,
       transferType: 'in',
-      transferAmount: 49000,
+      transferAmount: 69000,
       content: `HD3M ${USER_ID}`,
     }
     const r1 = await POST(makeSepayReq(payloadNoRef))
@@ -330,11 +330,11 @@ test('Stage 2.6: existingTxError fails closed 500, profiles.update error rolls b
 
 test('Stage 2.7: extractUserUuid cleanly handles mixed HANDYVIP + HD<32hex> & trailing HD bank tags', async () => {
   const mixedCases = [
-    [`HANDYVIP 3M HD${USER_RAW_32}`, '3m', 49000],
-    [`NGUYEN VAN A HANDY HD${USER_RAW_32} CHUYEN TIEN HD999`, '6m', 99000],
-    [`HANDY 6M HD ${USER_RAW_32}`, '6m', 99000],
-    [`FT123456.HD${USER_RAW_32}`, '3m', 49000],
-    [`CHUYEN KHOAN HANDY HD1Y ${USER_RAW_32.slice(0, 16)} ${USER_RAW_32.slice(16)}`, '1y', 149000],
+    [`HANDYVIP 3M HD${USER_RAW_32}`, '3m', 69000],
+    [`NGUYEN VAN A HANDY HD${USER_RAW_32} CHUYEN TIEN HD999`, '6m', 119000],
+    [`HANDY 6M HD ${USER_RAW_32}`, '6m', 119000],
+    [`FT123456.HD${USER_RAW_32}`, '3m', 69000],
+    [`CHUYEN KHOAN HANDY HD1Y ${USER_RAW_32.slice(0, 16)} ${USER_RAW_32.slice(16)}`, '1y', 259000],
   ]
 
   for (let idx = 0; idx < mixedCases.length; idx++) {

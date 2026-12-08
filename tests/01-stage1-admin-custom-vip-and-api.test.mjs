@@ -122,20 +122,20 @@ test('Stage 1.1: lib/types isVipProfile & lib/plans single source of truth', () 
   )
 
   assert.deepEqual(PLAN_PRICES, {
-    '3m': 49000,
-    '6m': 99000,
-    '1y': 149000,
-    lifetime: 269000,
+    '3m': 69000,
+    '6m': 119000,
+    '1y': 259000,
+    lifetime: 699000,
   })
-  assert.equal(MIN_PLAN_PRICE, 49000)
+  assert.equal(MIN_PLAN_PRICE, 69000)
   assert.equal(PLANS.length, 4)
   assert.deepEqual(
     PLANS.map((p) => [p.id, p.label, p.priceDisplay]),
     [
-      ['3m', 'Gói Standard (3 tháng)', '49.000đ'],
-      ['6m', 'Gói Plus (6 tháng)', '99.000đ'],
-      ['1y', 'Gói Pro (1 năm)', '149.000đ'],
-      ['lifetime', 'Gói Premium (Trọn đời)', '269.000đ'],
+      ['3m', 'Gói Standard (3 tháng)', '69.000đ'],
+      ['6m', 'Gói Plus (6 tháng)', '119.000đ'],
+      ['1y', 'Gói Pro (12 tháng)', '259.000đ'],
+      ['lifetime', 'Gói Premium (Trọn Đời)', '699.000đ'],
     ]
   )
 })
@@ -660,13 +660,13 @@ test('Stage 1.7: profile/checkout custom plan labels + admin/users custom modal 
     await pricingView.flush()
     const pricingText = pricingView.text()
     assert.ok(pricingText.includes('Gói Standard (3 tháng)'))
-    assert.ok(pricingText.includes('49.000đ'))
+    assert.ok(pricingText.includes('69.000đ'))
     assert.ok(pricingText.includes('Gói Plus (6 tháng)'))
-    assert.ok(pricingText.includes('99.000đ'))
-    assert.ok(pricingText.includes('Gói Pro (1 năm)'))
-    assert.ok(pricingText.includes('149.000đ'))
-    assert.ok(pricingText.includes('Gói Premium (Trọn đời)'))
-    assert.ok(pricingText.includes('269.000đ'))
+    assert.ok(pricingText.includes('119.000đ'))
+    assert.ok(pricingText.includes('Gói Pro (12 tháng)'))
+    assert.ok(pricingText.includes('259.000đ'))
+    assert.ok(pricingText.includes('Gói Premium (Trọn Đời)'))
+    assert.ok(pricingText.includes('699.000đ'))
     pricingView.unmount()
 
     const CheckoutPage = harness.loader.load('@/app/checkout/page').default
