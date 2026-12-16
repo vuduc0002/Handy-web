@@ -2,11 +2,11 @@
 
 import React from 'react'
 import { Calendar, Layers, Loader2 } from 'lucide-react'
-import type { PilotPlanItem } from '../pilotData'
-import { PILOT_OVERVIEW } from '../pilotData'
+import type { DashboardPlanItem } from '../dashboardData'
+import { DASHBOARD_OVERVIEW } from '../dashboardData'
 
-interface PilotBreakdownCardProps {
-  plans: PilotPlanItem[]
+interface PlanBreakdownCardProps {
+  plans: DashboardPlanItem[]
   loading?: boolean
 }
 
@@ -14,11 +14,11 @@ function formatCurrencyVND(val: number): string {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
 }
 
-export default function PilotBreakdownCard({
+export default function PlanBreakdownCard({
   plans,
   loading = false,
-}: PilotBreakdownCardProps) {
-  const totalRevenue = PILOT_OVERVIEW.totalRevenue
+}: PlanBreakdownCardProps) {
+  const totalRevenue = DASHBOARD_OVERVIEW.totalRevenue
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between h-full">
@@ -30,10 +30,10 @@ export default function PilotBreakdownCard({
           </div>
           <div>
             <h2 className="text-base font-bold text-gray-900">
-              Chi tiết gói & mốc Pilot
+              Chi tiết doanh thu theo gói
             </h2>
             <p className="text-xs text-gray-500">
-              Doanh thu từng gói web ({PILOT_OVERVIEW.periodLabel})
+              Số lượng và doanh thu 4 gói VIP ({DASHBOARD_OVERVIEW.periodLabel})
             </p>
           </div>
         </div>
@@ -42,7 +42,7 @@ export default function PilotBreakdownCard({
       {loading ? (
         <div className="flex-1 min-h-[240px] flex flex-col items-center justify-center text-gray-400">
           <Loader2 className="w-6 h-6 animate-spin mb-2 text-gray-600" />
-          <span className="text-xs">Đang tải chi tiết gói Pilot...</span>
+          <span className="text-xs">Đang tải chi tiết gói...</span>
         </div>
       ) : (
         <div className="flex-1 flex flex-col justify-between gap-4">
@@ -86,30 +86,30 @@ export default function PilotBreakdownCard({
             })}
           </div>
 
-          {/* Tóm tắt các mốc thời gian Pilot */}
+          {/* Tổng hợp theo kỳ */}
           <div className="pt-3 border-t border-gray-100 space-y-2 text-xs">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
               <Calendar className="w-3.5 h-3.5" />
-              <span>Các mốc thời gian Pilot</span>
+              <span>Tổng hợp theo kỳ</span>
             </div>
 
             <div className="rounded-lg bg-gray-50 border border-gray-100 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-gray-600">Toàn pilot ({PILOT_OVERVIEW.periodLabel})</span>
+                <span className="text-gray-600">Từ {DASHBOARD_OVERVIEW.periodLabel}</span>
                 <span className="font-mono font-bold text-gray-900">
-                  {formatCurrencyVND(PILOT_OVERVIEW.totalRevenue)}
+                  {formatCurrencyVND(DASHBOARD_OVERVIEW.totalRevenue)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-gray-600">30 ngày cuối ({PILOT_OVERVIEW.last30DaysLabel})</span>
+                <span className="text-gray-600">30 ngày ({DASHBOARD_OVERVIEW.last30DaysLabel})</span>
                 <span className="font-mono font-bold text-emerald-700">
-                  {formatCurrencyVND(PILOT_OVERVIEW.revenue30DaysTotal)}
+                  {formatCurrencyVND(DASHBOARD_OVERVIEW.revenue30DaysTotal)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-gray-600">7 ngày cuối ({PILOT_OVERVIEW.last7DaysLabel})</span>
+                <span className="text-gray-600">7 ngày ({DASHBOARD_OVERVIEW.last7DaysLabel})</span>
                 <span className="font-mono font-bold text-[#1E4FA8]">
-                  {PILOT_OVERVIEW.newWebBuyers7Days} gói web mới
+                  {DASHBOARD_OVERVIEW.newWebBuyers7Days} gói mới
                 </span>
               </div>
             </div>

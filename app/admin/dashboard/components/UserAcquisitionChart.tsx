@@ -11,11 +11,11 @@ import {
   Tooltip,
 } from 'recharts'
 import { UserPlus, TrendingUp, Loader2, Users } from 'lucide-react'
-import type { PilotGrowthDay } from '../pilotData'
-import { PILOT_OVERVIEW } from '../pilotData'
+import type { GrowthDayItem } from '../dashboardData'
+import { DASHBOARD_OVERVIEW } from '../dashboardData'
 
 interface UserAcquisitionChartProps {
-  data: PilotGrowthDay[]
+  data: GrowthDayItem[]
   loading?: boolean
 }
 
@@ -24,7 +24,7 @@ function CustomAcquisitionBarTooltip({
   payload,
 }: {
   active?: boolean
-  payload?: Array<{ payload: PilotGrowthDay }>
+  payload?: Array<{ payload: GrowthDayItem }>
 }) {
   if (active && payload && payload.length) {
     const item = payload[0].payload
@@ -36,7 +36,7 @@ function CustomAcquisitionBarTooltip({
         <div className="flex items-center justify-between gap-4">
           <span className="text-gray-300">Gói web mới:</span>
           <span className="font-mono font-bold text-[#7FAAFF] text-sm">
-            +{item.count} gói
+            +{item.count} người
           </span>
         </div>
       </div>
@@ -67,7 +67,7 @@ export default function UserAcquisitionChart({
             </h2>
           </div>
           <p className="text-xs text-gray-500 mt-0.5">
-            Số người dùng mua gói web mới trong 7 ngày cuối pilot ({PILOT_OVERVIEW.last7DaysLabel})
+            Số người dùng mua gói web theo từng ngày trong 7 ngày gần nhất
           </p>
         </div>
 
@@ -75,7 +75,7 @@ export default function UserAcquisitionChart({
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 border border-blue-200 text-[#1E4FA8] text-xs font-semibold">
             <Users className="w-3.5 h-3.5" />
-            <span>+{totalNewUsers7Days} người dùng mua gói web (7 ngày)</span>
+            <span>+{totalNewUsers7Days} user (7 ngày)</span>
           </span>
         </div>
       </div>
@@ -119,14 +119,14 @@ export default function UserAcquisitionChart({
         )}
       </div>
 
-      {/* Footer ý nghĩa kinh doanh */}
+      {/* Footer */}
       <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
         <span className="flex items-center gap-1 text-gray-600">
           <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Tổng cộng {totalNewUsers7Days} gói web mới trong 7 ngày cuối pilot</span>
+          <span>{totalNewUsers7Days} người dùng mua gói web trong 7 ngày</span>
         </span>
         <span className="font-semibold text-gray-700">
-          Pilot {PILOT_OVERVIEW.last7DaysLabel}
+          {DASHBOARD_OVERVIEW.last7DaysLabel}
         </span>
       </div>
     </div>

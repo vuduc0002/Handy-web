@@ -813,7 +813,7 @@ test('Stage 1.7: profile/checkout custom plan labels + admin/users custom modal 
       globalThis.fetch = prevFetch2
     }
 
-    // 5) AdminMarketing route removed & AdminDashboardPage static Pilot data + auth overlay
+    // 5) AdminMarketing route removed & AdminDashboardPage metrics/charts + auth overlay
     assert.equal(fs.existsSync(path.join(PROJECT_ROOT, 'app/admin/marketing')), false)
 
     const AdminLayout = harness.loader.load('@/app/admin/layout').default
@@ -827,29 +827,29 @@ test('Stage 1.7: profile/checkout custom plan labels + admin/users custom modal 
     assert.ok(navHrefs.includes('/admin/dashboard'))
     layoutView.unmount()
 
-    const pilotData = harness.loader.load('@/app/admin/dashboard/pilotData')
-    assert.equal(pilotData.PILOT_OVERVIEW.totalRevenue, 1_663_000)
-    assert.equal(pilotData.PILOT_OVERVIEW.totalWebBuyers, 17)
-    assert.equal(pilotData.PILOT_OVERVIEW.vipConversionRateLabel, 'Chưa đủ dữ liệu để tính')
-    assert.equal(pilotData.PILOT_OVERVIEW.vipExpiringSoonCount, 0)
-    assert.equal(pilotData.PILOT_OVERVIEW.revenue30DaysTotal, 1_525_000)
-    assert.equal(pilotData.PILOT_OVERVIEW.newWebBuyers7Days, 4)
+    const dashboardData = harness.loader.load('@/app/admin/dashboard/dashboardData')
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.totalRevenue, 1_663_000)
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.totalWebBuyers, 17)
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.vipConversionRateLabel, 'Chưa đủ dữ liệu để tính')
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.vipExpiringSoonCount, 0)
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.revenue30DaysTotal, 1_525_000)
+    assert.equal(dashboardData.DASHBOARD_OVERVIEW.newWebBuyers7Days, 4)
 
-    const planCountSum = pilotData.PILOT_PLAN_BREAKDOWN.reduce((s, p) => s + p.count, 0)
-    const planRevenueSum = pilotData.PILOT_PLAN_BREAKDOWN.reduce((s, p) => s + p.revenue, 0)
+    const planCountSum = dashboardData.PLAN_BREAKDOWN.reduce((s, p) => s + p.count, 0)
+    const planRevenueSum = dashboardData.PLAN_BREAKDOWN.reduce((s, p) => s + p.revenue, 0)
     assert.equal(planCountSum, 17)
     assert.equal(planRevenueSum, 1_663_000)
 
-    assert.equal(pilotData.PILOT_REVENUE_30_DAYS.length, 30)
-    const rev30Sum = pilotData.PILOT_REVENUE_30_DAYS.reduce((s, d) => s + d.revenue, 0)
+    assert.equal(dashboardData.REVENUE_30_DAYS.length, 30)
+    const rev30Sum = dashboardData.REVENUE_30_DAYS.reduce((s, d) => s + d.revenue, 0)
     assert.equal(rev30Sum, 1_525_000)
 
-    assert.equal(pilotData.PILOT_GROWTH_7_DAYS.length, 7)
-    const growth7Sum = pilotData.PILOT_GROWTH_7_DAYS.reduce((s, d) => s + d.count, 0)
+    assert.equal(dashboardData.GROWTH_7_DAYS.length, 7)
+    const growth7Sum = dashboardData.GROWTH_7_DAYS.reduce((s, d) => s + d.count, 0)
     assert.equal(growth7Sum, 4)
-    pilotData.PILOT_GROWTH_7_DAYS.forEach((day) => {
-      const revMatch = pilotData.PILOT_REVENUE_30_DAYS.find((r) => r.dateKey === day.dateKey)
-      assert.ok(revMatch, `Missing ${day.dateKey} in PILOT_REVENUE_30_DAYS`)
+    dashboardData.GROWTH_7_DAYS.forEach((day) => {
+      const revMatch = dashboardData.REVENUE_30_DAYS.find((r) => r.dateKey === day.dateKey)
+      assert.ok(revMatch, `Missing ${day.dateKey} in REVENUE_30_DAYS`)
       assert.equal(revMatch.orders, day.count)
     })
 
@@ -879,7 +879,7 @@ test('Stage 1.7: profile/checkout custom plan labels + admin/users custom modal 
     })
     const prevFetchDash = globalThis.fetch
     globalThis.fetch = async (url) => {
-      throw new Error(`Static AdminDashboardPage should not fetch ${url}`)
+      throw new Error(`AdminDashboardPage should not fetch ${url}`)
     }
     try {
       const AdminDashboardPage = dashboardHarness.loader.load('@/app/admin/dashboard/page').default
@@ -899,6 +899,7 @@ test('Stage 1.7: profile/checkout custom plan labels + admin/users custom modal 
       assert.ok(dashText.includes('Plus 6 tháng'))
       assert.ok(dashText.includes('Pro 1 năm'))
       assert.ok(dashText.includes('Premium trọn đời'))
+      assert.ok(!dashText.toLowerCase().includes('pilot'))
       assert.ok(!dashText.includes('Sức khỏe giao dịch'))
       assert.ok(!dashText.includes('10 Giao dịch gần nhất'))
       dashView.unmount()

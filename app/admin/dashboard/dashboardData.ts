@@ -1,4 +1,4 @@
-export interface PilotPlanItem {
+export interface DashboardPlanItem {
   key: '3m' | '6m' | '1y' | 'lifetime'
   name: string
   count: number
@@ -7,7 +7,7 @@ export interface PilotPlanItem {
   color: string
 }
 
-export interface PilotRevenueDay {
+export interface RevenueDayItem {
   dateKey: string
   displayDate: string
   fullDate: string
@@ -16,14 +16,14 @@ export interface PilotRevenueDay {
   planNote?: string
 }
 
-export interface PilotGrowthDay {
+export interface GrowthDayItem {
   dateKey: string
   shortDate: string
   displayDate: string
   count: number
 }
 
-export const PILOT_OVERVIEW = {
+export const DASHBOARD_OVERVIEW = {
   periodLabel: '19/10 – 27/11/2026',
   last30DaysLabel: '29/10 – 27/11/2026',
   last7DaysLabel: '21/11 – 27/11/2026',
@@ -35,7 +35,7 @@ export const PILOT_OVERVIEW = {
   newWebBuyers7Days: 4,
 } as const
 
-export const PILOT_PLAN_BREAKDOWN: PilotPlanItem[] = [
+export const PLAN_BREAKDOWN: DashboardPlanItem[] = [
   {
     key: '3m',
     name: 'Standard 3 tháng',
@@ -70,13 +70,7 @@ export const PILOT_PLAN_BREAKDOWN: PilotPlanItem[] = [
   },
 ]
 
-/**
- * Chuỗi doanh thu 30 ngày cuối Pilot (29/10/2026 – 27/11/2026):
- * - Tổng doanh thu chính xác: 1.525.000đ (15 gói: 8 Standard, 6 Plus, 1 Pro)
- * - 2 gói Standard còn lại (138.000đ) thuộc giai đoạn đầu Pilot (19/10 – 28/10/2026) -> Tổng toàn Pilot 1.663.000đ
- * - 7 ngày cuối (21/11 – 27/11/2026) khớp chính xác số gói mới: 0, 0, 0, 1, 0, 1, 2 (tổng 4 gói)
- */
-export const PILOT_REVENUE_30_DAYS: PilotRevenueDay[] = [
+export const REVENUE_30_DAYS: RevenueDayItem[] = [
   { dateKey: '2026-10-29', displayDate: '29/10', fullDate: '29/10/2026', revenue: 69_000, orders: 1, planNote: '1 Standard 3 tháng' },
   { dateKey: '2026-10-30', displayDate: '30/10', fullDate: '30/10/2026', revenue: 0, orders: 0 },
   { dateKey: '2026-10-31', displayDate: '31/10', fullDate: '31/10/2026', revenue: 119_000, orders: 1, planNote: '1 Plus 6 tháng' },
@@ -109,7 +103,7 @@ export const PILOT_REVENUE_30_DAYS: PilotRevenueDay[] = [
   { dateKey: '2026-11-27', displayDate: '27/11', fullDate: '27/11/2026', revenue: 188_000, orders: 2, planNote: '1 Standard 3 tháng + 1 Plus 6 tháng' },
 ]
 
-export const PILOT_GROWTH_7_DAYS: PilotGrowthDay[] = [
+export const GROWTH_7_DAYS: GrowthDayItem[] = [
   { dateKey: '2026-11-21', shortDate: '21/11', displayDate: 'T7 (21/11/2026)', count: 0 },
   { dateKey: '2026-11-22', shortDate: '22/11', displayDate: 'CN (22/11/2026)', count: 0 },
   { dateKey: '2026-11-23', shortDate: '23/11', displayDate: 'T2 (23/11/2026)', count: 0 },

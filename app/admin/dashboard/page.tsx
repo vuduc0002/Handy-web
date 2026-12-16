@@ -14,17 +14,16 @@ import {
   TrendingUp,
   PieChart as PieChartIcon,
   Clock,
-  Calendar,
 } from 'lucide-react'
 import UserAcquisitionChart from './components/UserAcquisitionChart'
-import PilotBreakdownCard from './components/PilotBreakdownCard'
+import PlanBreakdownCard from './components/PlanBreakdownCard'
 import {
-  PILOT_OVERVIEW,
-  PILOT_PLAN_BREAKDOWN,
-  PILOT_REVENUE_30_DAYS,
-  PILOT_GROWTH_7_DAYS,
-  type PilotRevenueDay,
-} from './pilotData'
+  DASHBOARD_OVERVIEW,
+  PLAN_BREAKDOWN,
+  REVENUE_30_DAYS,
+  GROWTH_7_DAYS,
+  type RevenueDayItem,
+} from './dashboardData'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -62,7 +61,7 @@ function CustomDashboardAreaTooltip({
   payload,
 }: {
   active?: boolean
-  payload?: Array<{ payload: PilotRevenueDay }>
+  payload?: Array<{ payload: RevenueDayItem }>
 }) {
   if (active && payload && payload.length) {
     const item = payload[0].payload
@@ -74,8 +73,8 @@ function CustomDashboardAreaTooltip({
         </p>
         <p className="text-[11px] text-gray-300">
           {item.orders > 0
-            ? `${item.orders} gói mới${item.planNote ? ` (${item.planNote})` : ''}`
-            : 'Chưa phát sinh gói mới'}
+            ? `${item.orders} đơn${item.planNote ? ` (${item.planNote})` : ''}`
+            : '0 đơn'}
         </p>
       </div>
     )
@@ -128,7 +127,6 @@ export default function AdminDashboardPage() {
     () => false
   )
 
-  // Hiệu ứng làm mới nhẹ cho dữ liệu tĩnh giai đoạn Pilot
   const handleRefresh = useCallback(() => {
     if (refreshTimerRef.current) {
       clearTimeout(refreshTimerRef.current)
@@ -148,7 +146,7 @@ export default function AdminDashboardPage() {
     }
   }, [])
 
-  // Xác thực quyền ADMIN
+  // Verify ADMIN role
   useEffect(() => {
     let isMounted = true
 
@@ -193,27 +191,27 @@ export default function AdminDashboardPage() {
     }
   }, [router])
 
-  // Xuất báo cáo tổng hợp giai đoạn Pilot ra CSV
+  // Xuất CSV
   const handleExportCSV = () => {
     const lines: string[][] = [
-      ['Hạng mục báo cáo Pilot (19/10–27/11/2026)', 'Giá trị', 'Ghi chú'],
-      ['Tổng doanh thu toàn pilot', String(PILOT_OVERVIEW.totalRevenue), `Giai đoạn ${PILOT_OVERVIEW.periodLabel}`],
-      ['Tổng người dùng mua gói web', `${PILOT_OVERVIEW.totalWebBuyers} người`, 'Tổng số gói web đã bán'],
-      ['Tỷ lệ chuyển đổi VIP', PILOT_OVERVIEW.vipConversionRateLabel, 'Dữ liệu giai đoạn Pilot'],
-      ['VIP sắp hết hạn', `${PILOT_OVERVIEW.vipExpiringSoonCount} tài khoản`, 'Trong 30 ngày tới'],
-      ['Doanh thu 30 ngày cuối pilot', String(PILOT_OVERVIEW.revenue30DaysTotal), `Giai đoạn ${PILOT_OVERVIEW.last30DaysLabel}`],
-      ['Tăng trưởng người dùng mới (7 ngày)', `${PILOT_OVERVIEW.newWebBuyers7Days} người dùng mua gói web`, `Giai đoạn ${PILOT_OVERVIEW.last7DaysLabel}`],
+      ['Hạng mục', 'Giá trị', 'Thời gian'],
+      ['Tổng doanh thu', String(DASHBOARD_OVERVIEW.totalRevenue), DASHBOARD_OVERVIEW.periodLabel],
+      ['Tổng người dùng mua gói web', `${DASHBOARD_OVERVIEW.totalWebBuyers} người`, DASHBOARD_OVERVIEW.periodLabel],
+      ['Tỷ lệ chuyển đổi VIP', DASHBOARD_OVERVIEW.vipConversionRateLabel, DASHBOARD_OVERVIEW.periodLabel],
+      ['VIP sắp hết hạn', `${DASHBOARD_OVERVIEW.vipExpiringSoonCount} tài khoản`, 'Trong 30 ngày tới'],
+      ['Doanh thu 30 ngày qua', String(DASHBOARD_OVERVIEW.revenue30DaysTotal), DASHBOARD_OVERVIEW.last30DaysLabel],
+      ['Tăng trưởng người dùng mới (7 ngày)', `${DASHBOARD_OVERVIEW.newWebBuyers7Days} người`, DASHBOARD_OVERVIEW.last7DaysLabel],
       ['', '', ''],
-      ['Cơ cấu gói cước VIP', 'Số gói', 'Doanh thu (VND)'],
-      ...PILOT_PLAN_BREAKDOWN.map((plan) => [
+      ['Gói VIP', 'Số lượng', 'Doanh thu (VND)'],
+      ...PLAN_BREAKDOWN.map((plan) => [
         plan.name,
         `${plan.count} gói`,
         String(plan.revenue),
       ]),
       ['', '', ''],
-      ['Tăng trưởng 7 ngày cuối pilot (21/11–27/11/2026)', 'Gói web mới', 'Doanh thu ngày (VND)'],
-      ...PILOT_GROWTH_7_DAYS.map((day) => {
-        const revDay = PILOT_REVENUE_30_DAYS.find((r) => r.dateKey === day.dateKey)
+      ['Ngày (7 ngày gần nhất)', 'Gói web mới', 'Doanh thu ngày (VND)'],
+      ...GROWTH_7_DAYS.map((day) => {
+        const revDay = REVENUE_30_DAYS.find((r) => r.dateKey === day.dateKey)
         return [day.shortDate, String(day.count), String(revDay?.revenue ?? 0)]
       }),
     ]
@@ -225,7 +223,7 @@ export default function AdminDashboardPage() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.setAttribute('href', url)
-    link.setAttribute('download', 'Bao_Cao_Thong_Ke_Pilot_HANDY_2026.csv')
+    link.setAttribute('download', `Bao_Cao_Thong_Ke_HANDY_${new Date().toISOString().slice(0, 10)}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -252,17 +250,11 @@ export default function AdminDashboardPage() {
         {/* Page Heading & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-gray-200">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                Bảng điều khiển & Doanh thu
-              </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#1E4FA8] border border-blue-200">
-                <Calendar className="w-3 h-3" />
-                Pilot {PILOT_OVERVIEW.periodLabel}
-              </span>
-            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
+              Bảng điều khiển & Doanh thu
+            </h1>
             <p className="text-xs text-gray-500 mt-0.5">
-              Thống kê doanh thu toàn pilot, tỷ trọng 4 gói web và tăng trưởng người dùng mới
+              Thống kê doanh thu, người dùng mua gói web và tỷ trọng các gói VIP
             </p>
           </div>
 
@@ -307,10 +299,10 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-3">
               <p className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 font-mono">
-                {loading ? '...' : formatCurrencyVND(PILOT_OVERVIEW.totalRevenue)}
+                {loading ? '...' : formatCurrencyVND(DASHBOARD_OVERVIEW.totalRevenue)}
               </p>
               <p className="text-xs text-gray-500 font-medium mt-1">
-                Toàn pilot ({PILOT_OVERVIEW.periodLabel})
+                {DASHBOARD_OVERVIEW.periodLabel}
               </p>
             </div>
           </div>
@@ -327,10 +319,10 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-3">
               <p className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight font-mono">
-                {loading ? '...' : `${PILOT_OVERVIEW.totalWebBuyers} người`}
+                {loading ? '...' : `${DASHBOARD_OVERVIEW.totalWebBuyers} người`}
               </p>
               <p className="text-xs text-gray-500 mt-1">
-                +{PILOT_OVERVIEW.newWebBuyers7Days} người dùng trong 7 ngày cuối pilot
+                +{DASHBOARD_OVERVIEW.newWebBuyers7Days} người trong 7 ngày qua
               </p>
             </div>
           </div>
@@ -347,10 +339,10 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-3">
               <p className="text-lg sm:text-xl font-bold text-gray-700 tracking-tight leading-snug">
-                {loading ? '...' : PILOT_OVERVIEW.vipConversionRateLabel}
+                {loading ? '...' : DASHBOARD_OVERVIEW.vipConversionRateLabel}
               </p>
               <p className="text-xs text-gray-500 mt-1.5">
-                Giai đoạn pilot hiện ghi nhận {PILOT_OVERVIEW.totalWebBuyers} người mua gói
+                {DASHBOARD_OVERVIEW.totalWebBuyers} tài khoản đã mua gói
               </p>
             </div>
           </div>
@@ -367,7 +359,7 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-3">
               <p className="text-2xl sm:text-3xl font-bold text-amber-900 tracking-tight font-mono">
-                {loading ? '...' : `${PILOT_OVERVIEW.vipExpiringSoonCount} tài khoản`}
+                {loading ? '...' : `${DASHBOARD_OVERVIEW.vipExpiringSoonCount} tài khoản`}
               </p>
               <div className="flex items-center gap-1.5 text-xs text-amber-700 font-medium mt-1">
                 <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -378,7 +370,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* ========================================================================= */}
-        {/* HÀNG 2: BIỂU ĐỒ DOANH THU 30 NGÀY & TỶ TRỌNG GÓI VIP (RECHARTS)           */}
+        {/* HÀNG 2: BIỂU ĐỒ DOANH THU & TỶ TRỌNG GÓI VIP (RECHARTS)                    */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Cột trái (chiếm 2/3): Doanh thu 30 ngày qua */}
@@ -392,15 +384,15 @@ export default function AdminDashboardPage() {
                   </h2>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Doanh thu 30 ngày cuối pilot ({PILOT_OVERVIEW.last30DaysLabel})
+                  Dòng tiền thanh toán hàng ngày từ SePAY / VietQR
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                 <span className="text-xs font-bold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-md">
-                  {formatCurrencyVND(PILOT_OVERVIEW.revenue30DaysTotal)}
+                  {formatCurrencyVND(DASHBOARD_OVERVIEW.revenue30DaysTotal)}
                 </span>
                 <span className="text-xs font-semibold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-md">
-                  {PILOT_OVERVIEW.last30DaysLabel}
+                  {DASHBOARD_OVERVIEW.last30DaysLabel}
                 </span>
               </div>
             </div>
@@ -414,7 +406,7 @@ export default function AdminDashboardPage() {
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart
-                    data={PILOT_REVENUE_30_DAYS}
+                    data={REVENUE_30_DAYS}
                     margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
                   >
                     <defs>
@@ -468,7 +460,7 @@ export default function AdminDashboardPage() {
                 </h2>
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                Cơ cấu {PILOT_OVERVIEW.totalWebBuyers} gói web toàn pilot ({PILOT_OVERVIEW.periodLabel})
+                Cơ cấu học viên theo 4 gói VIP
               </p>
             </div>
 
@@ -482,7 +474,7 @@ export default function AdminDashboardPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={PILOT_PLAN_BREAKDOWN}
+                      data={PLAN_BREAKDOWN}
                       dataKey="count"
                       nameKey="name"
                       cx="50%"
@@ -491,14 +483,14 @@ export default function AdminDashboardPage() {
                       outerRadius={80}
                       paddingAngle={3}
                     >
-                      {PILOT_PLAN_BREAKDOWN.map((entry) => (
+                      {PLAN_BREAKDOWN.map((entry) => (
                         <Cell key={entry.key} fill={entry.color} />
                       ))}
                     </Pie>
                     <Tooltip
                       content={
                         <CustomDashboardPieTooltip
-                          totalPlans={PILOT_OVERVIEW.totalWebBuyers}
+                          totalPlans={DASHBOARD_OVERVIEW.totalWebBuyers}
                         />
                       }
                     />
@@ -521,17 +513,17 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* ========================================================================= */}
-        {/* HÀNG 3: TĂNG TRƯỞNG 7 NGÀY CUỐI & CHI TIẾT GÓI / MỐC PILOT                */}
+        {/* HÀNG 3: TĂNG TRƯỞNG NGƯỜI DÙNG & CHI TIẾT DOANH THU THEO GÓI               */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Cột trái (chiếm 2/3): Biểu đồ tăng trưởng người dùng mới (7 ngày cuối pilot) */}
+          {/* Cột trái (chiếm 2/3): Biểu đồ tăng trưởng người dùng mới (Bar Chart) */}
           <div className="lg:col-span-2">
-            <UserAcquisitionChart data={PILOT_GROWTH_7_DAYS} loading={loading} />
+            <UserAcquisitionChart data={GROWTH_7_DAYS} loading={loading} />
           </div>
 
-          {/* Cột phải (chiếm 1/3): Chi tiết doanh thu theo 4 gói & các mốc Pilot */}
+          {/* Cột phải (chiếm 1/3): Chi tiết doanh thu theo gói */}
           <div className="lg:col-span-1">
-            <PilotBreakdownCard plans={PILOT_PLAN_BREAKDOWN} loading={loading} />
+            <PlanBreakdownCard plans={PLAN_BREAKDOWN} loading={loading} />
           </div>
         </div>
       </main>
