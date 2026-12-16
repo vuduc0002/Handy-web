@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { supabase } from '@/lib/supabaseClient';
+import { sortTopics } from '@/lib/utils';
 import TopicDetailView, { Topic, Vocabulary } from '@/app/components/TopicDetailView';
 
 export default async function TopicDetailPage({
@@ -45,10 +46,9 @@ export default async function TopicDetailPage({
       .select('*')
       .neq('id', id)
       .eq('is_deleted', false)
-      .order('created_at', { ascending: true })
-      .limit(3);
+      .order('created_at', { ascending: true });
 
-    otherTopics = otherTopicsData ?? [];
+    otherTopics = sortTopics((otherTopicsData as Topic[]) ?? []).slice(0, 3);
   } catch (err) {
     console.error('Lỗi khi tải thông tin chủ đề:', err);
   }

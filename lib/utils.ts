@@ -57,3 +57,65 @@ export function getEmbedYoutubeUrl(url: string): string {
     return trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed) ? trimmed : ''
   }
 }
+
+export interface SortableTopic {
+  id?: string | number
+  title?: string | null
+  created_at?: string | null
+}
+
+/**
+ * Trích xuất số thứ tự từ tiêu đề chủ đề (VD: "Chủ đề 1: Bảng Chữ Cái" -> 1, "Chủ đề 04: Động vật" -> 4).
+ */
+export function extractTopicOrder(title?: string | null): number | null {
+  if (!title) return null
+  const trimmed = title.trim()
+  if (!trimmed) return null
+
+  const prefixedMatch = trimmed.match(
+    /^(?:chủ\s*đề|chu\s*de|bài|bai|topic|lesson)\s*0*(\d+)\b/i
+  )
+  if (prefixedMatch) {
+    const parsed = Number.parseInt(prefixedMatch[1], 10)
+    if (Number.isFinite(parsed)) return parsed
+  }
+
+  const leadingNumberMatch = trimmed.match(/^0*(\d+)\s*[:.\-–—)]/)
+  if (leadingNumberMatch) {
+    const parsed = Number.parseInt(leadingNumberMatch[1], 10)
+    if (Number.isFinite(parsed)) return parsed
+  }
+
+  return null
+}
+
+/**
+ * Sắp xếp danh sách chủ đề theo thứ tự số (Chủ đề 1, 2, 3, 4, ...),
+ * thay vì chỉ dựa vào created_at (dễ bị đảo thứ tự khi nhiều chủ đề trùng timestamp).
+ */
+export function sortTopics<T extends SortableTopic>(topics: readonly T[]): T[] {
+  return [...topics].sort((a, b) => {
+    const orderA = extractTopicOrder(a.title)
+    const orderB = extractTopicOrder(b.title)
+
+    if (orderA !== null && orderB !== null && orderA !== orderB) {
+      return orderA - orderB
+    }
+    if (orderA !== null && orderB === null) return -1
+    if (orderA === null && orderB !== null) return 1
+
+    const timeA = a.created_at ? Date.parse(a.created_at) : Number.NaN
+    const timeB = b.created_at ? Date.parse(b.created_at) : Number.NaN
+    if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+      return timeA - timeB
+    }
+
+    const titleDiff = (a.title ?? '').localeCompare(b.title ?? '', 'vi', {
+      numeric: true,
+      sensitivity: 'base',
+    })
+    if (titleDiff !== 0) return titleDiff
+
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''))
+  })
+}

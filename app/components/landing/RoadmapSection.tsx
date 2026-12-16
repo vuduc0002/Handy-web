@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
 import { isVipProfile } from '@/lib/types'
+import { sortTopics } from '@/lib/utils'
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,6 +24,7 @@ export interface RoadmapTopic {
   title: string
   description?: string
   is_free?: boolean
+  created_at?: string | null
   group?: 'giao-tiep' | 'con-nguoi' | 'doi-song' | string
   grad?: string
   icon?: React.ReactNode
@@ -81,7 +83,6 @@ const DEFAULT_TOPICS: RoadmapTopic[] = [
 ]
 
 export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
-  const [activeTab, setActiveTab] = useState('all')
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(true)
@@ -129,26 +130,18 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
     }
   }, [])
 
-  // Use provided topics or fallback to high-fidelity defaults
-  const topicsList = initialTopics && initialTopics.length > 0
-    ? initialTopics.map((t, idx) => ({
-        ...t,
-        group: t.group || (idx % 3 === 0 ? 'giao-tiep' : idx % 3 === 1 ? 'con-nguoi' : 'doi-song'),
-        grad: t.grad || (DEFAULT_TOPICS[idx % DEFAULT_TOPICS.length].grad),
-        icon: t.icon || (DEFAULT_TOPICS[idx % DEFAULT_TOPICS.length].icon),
-      }))
-    : DEFAULT_TOPICS
+  // Use provided topics (sorted by Chủ đề 1, 2, 3, 4...) or fallback to high-fidelity defaults
+  const topicsList = useMemo(() => {
+    if (!initialTopics || initialTopics.length === 0) {
+      return DEFAULT_TOPICS
+    }
 
-  const tabGroups = [
-    { key: 'all', label: 'Tất cả' },
-    { key: 'giao-tiep', label: 'Giao tiếp' },
-    { key: 'con-nguoi', label: 'Con người & cảm xúc' },
-    { key: 'doi-song', label: 'Đời sống hằng ngày' },
-  ]
-
-  const filteredTopics = topicsList.filter(
-    (t) => activeTab === 'all' || t.group === activeTab
-  )
+    return sortTopics(initialTopics).map((t, idx) => ({
+      ...t,
+      grad: t.grad || DEFAULT_TOPICS[idx % DEFAULT_TOPICS.length].grad,
+      icon: t.icon || DEFAULT_TOPICS[idx % DEFAULT_TOPICS.length].icon,
+    }))
+  }, [initialTopics])
 
   useEffect(() => {
     const el = scrollContainerRef.current
@@ -161,8 +154,12 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
 
     checkScroll()
     el.addEventListener('scroll', checkScroll, { passive: true })
-    return () => el.removeEventListener('scroll', checkScroll)
-  }, [activeTab, initialTopics])
+    window.addEventListener('resize', checkScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', checkScroll)
+      window.removeEventListener('resize', checkScroll)
+    }
+  }, [topicsList.length])
 
   const scrollBy = (offset: number) => {
     if (scrollContainerRef.current) {
@@ -204,42 +201,6 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
           </p>
         </div>
 
-        {/* Category Tabs */}
-        <div className="flex items-center justify-center flex-wrap gap-2.5">
-          {tabGroups.map((tab) => {
-            const count =
-              tab.key === 'all'
-                ? topicsList.length
-                : topicsList.filter((t) => t.group === tab.key).length
-            const isActive = activeTab === tab.key
-
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.key)
-                  if (scrollContainerRef.current) scrollContainerRef.current.scrollLeft = 0
-                }}
-                className={`flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-semibold border transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-[#0B6FE0] bg-[#0B6FE0] text-white shadow-[0_10px_22px_rgba(11,111,224,0.28)]'
-                    : 'border-[#E3E7EE] bg-white text-[#1E1E1E] hover:border-[#0B6FE0]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-xs flex items-center justify-center font-bold ${
-                    isActive ? 'bg-white/25 text-white' : 'bg-[#F1F3F7] text-[#4A4A4A]'
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-
         {/* Slider with Arrows */}
         <div className="relative">
           {/* Scroll Left Button */}
@@ -274,7 +235,7 @@ export default function RoadmapSection({ initialTopics }: RoadmapSectionProps) {
             className="flex gap-6 overflow-x-auto snap-x snap-mandatory py-4 px-1 no-scrollbar"
             style={{ scrollBehavior: 'smooth' }}
           >
-            {filteredTopics.map((topic, i) => {
+            {topicsList.map((topic, i) => {
               const isTopicLocked = !topic.is_free && !isVip
 
               return (

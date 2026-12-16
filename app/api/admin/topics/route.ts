@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { verifyAdminRequest } from '@/lib/adminAuth'
+import { sortTopics } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -89,10 +90,12 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    const normalized = (data ?? []).map((t) => ({
-      ...t,
-      is_deleted: Boolean(t.is_deleted),
-    }))
+    const normalized = sortTopics(
+      (data ?? []).map((t) => ({
+        ...t,
+        is_deleted: Boolean(t.is_deleted),
+      }))
+    )
 
     return NextResponse.json({ data: normalized })
   } catch (err) {

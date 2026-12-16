@@ -4,6 +4,7 @@ export const revalidate = 60
 import { Suspense } from 'react'
 import nextDynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabaseClient'
+import { sortTopics } from '@/lib/utils'
 import HeroSection from '@/app/components/landing/HeroSection'
 import HighlightsSection from '@/app/components/landing/HighlightsSection'
 import FeatureCardsSection from '@/app/components/landing/FeatureCardsSection'
@@ -14,12 +15,12 @@ const FeedbackSection = nextDynamic(() => import('@/app/components/landing/Feedb
 const FAQSection = nextDynamic(() => import('@/app/components/landing/FAQSection'))
 const CTASection = nextDynamic(() => import('@/app/components/landing/CTASection'))
 
-// Truy xuất danh sách topics mới nhất từ database
+// Truy xuất danh sách topics mới nhất từ database và sắp xếp theo thứ tự Chủ đề 1, 2, 3, 4...
 async function getFreshTopics(): Promise<RoadmapTopic[]> {
   try {
     const { data: topics, error } = await supabase
       .from('topics')
-      .select('id, title, description, is_free')
+      .select('id, title, description, is_free, created_at')
       .eq('is_deleted', false)
       .order('created_at', { ascending: true })
 
@@ -27,7 +28,7 @@ async function getFreshTopics(): Promise<RoadmapTopic[]> {
       console.warn('Lỗi lấy topics trên server:', error.message)
       return []
     }
-    return (topics as RoadmapTopic[]) ?? []
+    return sortTopics((topics as RoadmapTopic[]) ?? [])
   } catch (e) {
     console.warn('Exception lấy topics:', e)
     return []
@@ -52,7 +53,7 @@ export default function HomePage() {
       {/* 3. TÍNH NĂNG (4 thẻ màu: Từ điển, Bảng ký hiệu, Học trực quan, Theo chủ đề) */}
       <FeatureCardsSection />
 
-      {/* 4. LỘ TRÌNH (Bộ lọc chủ đề, thẻ lộ trình kéo ngang & badge VIP/Miễn phí) */}
+      {/* 4. LỘ TRÌNH (Thẻ lộ trình kéo ngang sắp xếp theo thứ tự Chủ đề 1, 2, 3, 4 & badge VIP/Miễn phí) */}
       <Suspense fallback={<RoadmapSection />}>
         <AsyncRoadmapSection />
       </Suspense>

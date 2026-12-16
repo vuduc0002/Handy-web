@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 import { logoutUser } from '@/lib/authUtils'
 import { isVipProfile } from '@/lib/types'
+import { sortTopics } from '@/lib/utils'
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js'
 import {
   User,
@@ -58,7 +59,7 @@ export default function ProfilePage() {
           supabase.auth.getUser(),
           supabase
             .from('topics')
-            .select('id, title, is_free')
+            .select('id, title, is_free, created_at')
             .eq('is_deleted', false)
             .order('created_at', { ascending: true }),
         ])
@@ -72,7 +73,7 @@ export default function ProfilePage() {
         if (isMounted) {
           setAuthUser(user)
           if (topicsRes.data) {
-            setTopics(topicsRes.data)
+            setTopics(sortTopics(topicsRes.data))
           }
         }
 

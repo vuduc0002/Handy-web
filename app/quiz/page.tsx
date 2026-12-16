@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { supabase } from '@/lib/supabaseClient'
+import { sortTopics } from '@/lib/utils'
 import {
   ClipboardCheck,
   Crown,
@@ -27,11 +28,11 @@ const GRADIENTS = [
 export default async function QuizSelectionPage() {
   const { data: topics } = await supabase
     .from('topics')
-    .select('id, title, description, is_free')
+    .select('id, title, description, is_free, created_at')
     .eq('is_deleted', false)
     .order('created_at', { ascending: true })
 
-  const topicList: Topic[] = topics ?? []
+  const topicList: Topic[] = sortTopics(topics ?? [])
 
   return (
     <div className="min-h-screen bg-white">

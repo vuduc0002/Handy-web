@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { supabase } from '@/lib/supabaseClient'
+import { sortTopics } from '@/lib/utils'
 import PracticeView, { Vocabulary } from '@/app/components/PracticeView'
 
 export default async function PracticeGeneralPage({
@@ -14,11 +15,11 @@ export default async function PracticeGeneralPage({
   // Lấy tất cả topics đang hoạt động
   const { data: allTopics } = await supabase
     .from('topics')
-    .select('id, title, description, is_free')
+    .select('id, title, description, is_free, created_at')
     .eq('is_deleted', false)
     .order('created_at', { ascending: true })
 
-  const topicsList = allTopics ?? []
+  const topicsList = sortTopics(allTopics ?? [])
 
   // Chọn topic: ưu tiên topicId nếu có, ngược lại ưu tiên topic miễn phí đầu tiên
   const currentTopic = topicId

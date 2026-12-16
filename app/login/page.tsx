@@ -6,14 +6,20 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { supabase } from '@/lib/supabaseClient'
 import {
+  normalizeEmail,
+  translateAuthError,
+  validateRegistrationEmail,
+} from '@/lib/emailValidation'
+import {
   Eye,
   EyeOff,
   Loader2,
   ChevronLeft,
   Check,
   Heart,
-  Sparkles,
-  AlertCircle
+  AlertCircle,
+  MailCheck,
+  RefreshCw,
 } from 'lucide-react'
 
 type AuthMode = 'login' | 'register'
@@ -33,7 +39,19 @@ function LoginContent() {
   const [loading, setLoading] = useState(false)
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [suggestedEmail, setSuggestedEmail] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null)
+  const [resendingEmail, setResendingEmail] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [resendCooldown])
 
   // Prefetch trang chủ ngay khi mở trang login
   useEffect(() => {
@@ -59,9 +77,51 @@ function LoginContent() {
     }
   }, [router])
 
+  const getEmailRedirectTo = () =>
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/`
+      : undefined
+
+  const handleResendConfirmation = async () => {
+    if (!pendingConfirmEmail || resendingEmail || resendCooldown > 0) return
+
+    setResendingEmail(true)
+    setError(null)
+
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: pendingConfirmEmail,
+        options: {
+          emailRedirectTo: getEmailRedirectTo(),
+        },
+      })
+
+      if (resendError) {
+        const translated = translateAuthError(resendError.message)
+        setError(translated.text)
+        if (translated.isRateLimited) {
+          setResendCooldown(60)
+        }
+        return
+      }
+
+      setResendCooldown(60)
+      setMessage(
+        `Đã gửi lại email xác nhận tới ${pendingConfirmEmail}. Vui lòng kiểm tra Hộp thư đến và cả mục Thư rác (Spam) / Quảng cáo.`
+      )
+    } catch (err: unknown) {
+      const rawMsg = err instanceof Error ? err.message : 'Không thể gửi lại email xác nhận. Vui lòng thử lại sau.'
+      setError(translateAuthError(rawMsg).text)
+    } finally {
+      setResendingEmail(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setSuggestedEmail(null)
     setMessage(null)
 
     if (mode === 'register' && !agreeTerms) {
@@ -69,37 +129,92 @@ function LoginContent() {
       return
     }
 
+    const normalizedEmail = normalizeEmail(email)
+
+    if (mode === 'register') {
+      const validation = validateRegistrationEmail(email)
+      if (!validation.valid) {
+        setError(validation.error || 'Địa chỉ email không hợp lệ.')
+        setSuggestedEmail(validation.suggestedEmail || null)
+        return
+      }
+    }
+
     setLoading(true)
 
     try {
       if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
           password,
         })
-        if (error) throw error
+        if (signInError) {
+          const translated = translateAuthError(signInError.message)
+          setError(translated.text)
+          if (translated.isUnconfirmed) {
+            setPendingConfirmEmail(normalizedEmail)
+          }
+          setLoading(false)
+          return
+        }
 
         router.refresh()
         router.replace('/')
         return
       } else {
-        const { error } = await supabase.auth.signUp({
-          email: email.trim(),
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: normalizedEmail,
           password,
           options: {
+            emailRedirectTo: getEmailRedirectTo(),
             data: {
               full_name: fullName.trim() || undefined,
               role: selectedRole,
             },
           },
         })
-        if (error) throw error
-        setMessage('🎉 Đăng ký thành công! Hãy kiểm tra hộp thư email để kích hoạt tài khoản.')
+        if (signUpError) {
+          const translated = translateAuthError(signUpError.message)
+          setError(translated.text)
+          if (translated.isRateLimited) {
+            setPendingConfirmEmail(normalizedEmail)
+            setResendCooldown(60)
+          }
+          setLoading(false)
+          return
+        }
+
+        // Supabase trả identities rỗng (không gửi email) khi địa chỉ này đã tồn tại và đã xác nhận trước đó
+        if (
+          data?.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setPendingConfirmEmail(null)
+          setError(
+            `Email ${normalizedEmail} đã được đăng ký trước đó. Vui lòng chuyển sang tab Đăng nhập hoặc dùng Quên mật khẩu.`
+          )
+          setLoading(false)
+          return
+        }
+
+        // Trường hợp hệ thống bật tự động xác nhận (có session ngay lập tức)
+        if (data?.session) {
+          router.refresh()
+          router.replace('/')
+          return
+        }
+
+        setPendingConfirmEmail(normalizedEmail)
+        setResendCooldown(60)
+        setMessage(
+          `Đăng ký thành công! Chúng tôi đã gửi email xác nhận tới ${normalizedEmail}. Vui lòng kiểm tra Hộp thư đến và cả mục Thư rác (Spam) / Quảng cáo.`
+        )
         setLoading(false)
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Đã có lỗi xảy ra. Vui lòng thử lại!'
-      setError(msg)
+      const rawMsg = err instanceof Error ? err.message : 'Đã có lỗi xảy ra. Vui lòng thử lại!'
+      setError(translateAuthError(rawMsg).text)
       setLoading(false)
     }
   }
@@ -267,6 +382,7 @@ function LoginContent() {
               onClick={() => {
                 setMode('login')
                 setError(null)
+                setSuggestedEmail(null)
                 setMessage(null)
               }}
               className={`py-2.5 rounded-full text-[15px] font-bold transition-all duration-300 cursor-pointer ${
@@ -285,6 +401,7 @@ function LoginContent() {
               onClick={() => {
                 setMode('register')
                 setError(null)
+                setSuggestedEmail(null)
                 setMessage(null)
               }}
               className={`py-2.5 rounded-full text-[15px] font-bold transition-all duration-300 cursor-pointer ${
@@ -299,17 +416,83 @@ function LoginContent() {
 
           {/* Alert Error Message */}
           {error && (
-            <div className="p-4 rounded-2xl bg-[#FFF0F3] border border-[#F9C4D1] text-[#C8284F] text-sm flex items-start gap-2.5 animate-slide-down">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="font-medium">{error}</span>
+            <div className="p-4 rounded-2xl bg-[#FFF0F3] border border-[#F9C4D1] text-[#C8284F] text-sm flex flex-col gap-2.5 animate-slide-down">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="font-medium leading-relaxed">{error}</span>
+              </div>
+
+              {suggestedEmail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail(suggestedEmail)
+                    setError(null)
+                    setSuggestedEmail(null)
+                  }}
+                  className="self-start ml-6 px-3.5 py-1.5 rounded-full bg-white border border-[#F0436A] text-[#C8284F] hover:bg-[#F0436A] hover:text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Đổi thành {suggestedEmail}
+                </button>
+              )}
+
+              {pendingConfirmEmail && !message && (
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resendingEmail || resendCooldown > 0}
+                  className="self-start ml-6 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#F0436A] text-[#C8284F] hover:bg-[#F0436A] hover:text-white disabled:opacity-60 text-xs font-bold transition cursor-pointer"
+                >
+                  {resendingEmail ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {resendCooldown > 0
+                      ? `Gửi lại email xác nhận (${resendCooldown}s)`
+                      : 'Gửi lại email xác nhận'}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
           {/* Alert Success Message */}
           {message && (
-            <div className="p-4 rounded-2xl bg-[#E3F7EE] border border-[#B9E6D3] text-[#0C8558] text-sm flex items-start gap-2.5 animate-slide-down">
-              <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="font-medium">{message}</span>
+            <div className="p-4 rounded-2xl bg-[#E3F7EE] border border-[#B9E6D3] text-[#0C8558] text-sm flex flex-col gap-3 animate-slide-down">
+              <div className="flex items-start gap-2.5">
+                <MailCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="flex flex-col gap-1">
+                  <span className="font-medium leading-relaxed">{message}</span>
+                  {pendingConfirmEmail && (
+                    <span className="text-xs text-[#0C8558]/85 leading-relaxed">
+                      Nếu sau 1–2 phút chưa thấy thư, hãy kiểm tra lại xem địa chỉ{' '}
+                      <b className="text-[#085E3E]">{pendingConfirmEmail}</b> đã viết đúng chưa hoặc bấm gửi lại bên dưới.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {pendingConfirmEmail && (
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resendingEmail || resendCooldown > 0}
+                  className="self-start ml-6 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#17A673] text-[#0C8558] hover:bg-[#17A673] hover:text-white disabled:opacity-60 text-xs font-bold transition cursor-pointer"
+                >
+                  {resendingEmail ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {resendCooldown > 0
+                      ? `Gửi lại email xác nhận (${resendCooldown}s)`
+                      : 'Chưa nhận được? Gửi lại email'}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -391,7 +574,10 @@ function LoginContent() {
                   required
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (suggestedEmail) setSuggestedEmail(null)
+                  }}
                   placeholder="vidu@gmail.com"
                   className={`w-full px-4 py-3 rounded-xl border border-[#E3E7EE] text-[15px] text-[#1E1E1E] placeholder-[#9AA0AA] outline-none transition ${
                     mode === 'login'
@@ -498,6 +684,7 @@ function LoginContent() {
               onClick={() => {
                 setMode(mode === 'login' ? 'register' : 'login')
                 setError(null)
+                setSuggestedEmail(null)
                 setMessage(null)
               }}
               className={`font-bold hover:underline cursor-pointer ${

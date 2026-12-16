@@ -16,6 +16,7 @@ import {
   Compass,
 } from 'lucide-react'
 import { isVipProfile, Profile } from '@/lib/types'
+import { sortTopics } from '@/lib/utils'
 
 export interface Topic {
   id: string
@@ -56,7 +57,7 @@ function TopicCardSkeleton() {
 }
 
 export default function TopicsGrid({ initialTopics }: TopicsGridProps = {}) {
-  const [topics, setTopics] = useState<Topic[]>(initialTopics || [])
+  const [topics, setTopics] = useState<Topic[]>(() => sortTopics(initialTopics || []))
   const [profile, setProfile] = useState<Partial<Profile> | null>(null)
   const [loading, setLoading] = useState<boolean>(!initialTopics || initialTopics.length === 0)
   const [searchQuery, setSearchQuery] = useState('')
@@ -70,14 +71,14 @@ export default function TopicsGrid({ initialTopics }: TopicsGridProps = {}) {
         const [topicsRes, userRes] = await Promise.all([
           supabase
             .from('topics')
-            .select('id, title, description, is_free')
+            .select('id, title, description, is_free, created_at')
             .eq('is_deleted', false)
             .order('created_at', { ascending: true }),
           supabase.auth.getUser(),
         ])
 
         if (isMounted && topicsRes.data) {
-          setTopics(topicsRes.data)
+          setTopics(sortTopics(topicsRes.data))
         }
 
         const currentUser = userRes.data?.user
